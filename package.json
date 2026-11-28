@@ -1,7 +1,7 @@
 {
   "name": "subfolio-astro",
   "type": "module",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Subfolio reimagined as an Astro static site \u2014 a folder on disk becomes a themeable web gallery, no database, content authored by file-naming conventions.",
   "license": "AGPL-3.0-or-later",
   "scripts": {

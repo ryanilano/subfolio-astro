@@ -1,6 +1,46 @@
 # Subfolio-Astro Changelog
 
+All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-11-28
+
+First tagged release of the Astro port of Subfolio. It covers everything from the first commit through [#44](https://github.com/ryanilano/subfolio-astro/pull/44).
+
+### Added
+
+- Astro content loader that walks a content folder at build time and applies Subfolio's file-naming conventions (`-t-`/`-m-`/`-b-` embeds, `.link`/`.cut`/`.pop`/`.ftr`/`.slide`/`.site`/`.oplx`/`.rss` enhancers, `-hidden`, `-access`), with `config/settings.yml` and per-theme `options.yml` loading ([#7](https://github.com/ryanilano/subfolio-astro/pull/7)).
+- Per-theme CSS override layer and the ryanilano theme, matched to the 2015 site ([#9](https://github.com/ryanilano/subfolio-astro/pull/9), [#13](https://github.com/ryanilano/subfolio-astro/pull/13), [#29](https://github.com/ryanilano/subfolio-astro/pull/29)).
+- Textile rendering for text embeds, chosen with `SUBFOLIO_TEXT_RENDERING` ([#30](https://github.com/ryanilano/subfolio-astro/pull/30)).
+- SVG and WebP files shown as images ([#31](https://github.com/ryanilano/subfolio-astro/pull/31)); audio and video played with native media elements ([6c76a7b](https://github.com/ryanilano/subfolio-astro/commit/6c76a7b527e1d4d6682e1966e86f3ed7fa3a5dd6)).
+- Location data stripped from published images by default, with `strip_location` and `strip_all_metadata` settings ([#33](https://github.com/ryanilano/subfolio-astro/pull/33)).
+- Optional `.info` alt text for images and folder page meta ([#34](https://github.com/ryanilano/subfolio-astro/pull/34)).
+- Open Graph, Twitter Card and canonical tags ([#4](https://github.com/ryanilano/subfolio-astro/pull/4)); env-overridable site URL and noindex flag ([#6](https://github.com/ryanilano/subfolio-astro/pull/6)).
+- Opt-in Plausible analytics per deploy ([#26](https://github.com/ryanilano/subfolio-astro/pull/26)); opt-in switches to hide the demo banner and add a footer credit line ([#28](https://github.com/ryanilano/subfolio-astro/pull/28)).
+- Live demo of `content/examples/` on GitHub Pages ([#17](https://github.com/ryanilano/subfolio-astro/pull/17), [#19](https://github.com/ryanilano/subfolio-astro/pull/19)), next to the Cloudflare Pages deploy, which runs only after the smoke and SEO suites pass ([#14](https://github.com/ryanilano/subfolio-astro/pull/14)).
+- Test suites: smoke, unit, SEO, accessibility (contrast and axe) and performance budget, gated in CI ([#14](https://github.com/ryanilano/subfolio-astro/pull/14), [#15](https://github.com/ryanilano/subfolio-astro/pull/15)); Claude PR review workflows ([#32](https://github.com/ryanilano/subfolio-astro/pull/32)).
+
+### Changed
+
+- WCAG 2.1 AA accessibility pass on the default theme ([#1](https://github.com/ryanilano/subfolio-astro/pull/1)).
+- Build and performance modernization: SVGO plus lightningcss with a single `browserslist` query, deferred jQuery, high-quality WebP banners, and responsive AVIF/WebP `srcset` images ([#2](https://github.com/ryanilano/subfolio-astro/pull/2), [#3](https://github.com/ryanilano/subfolio-astro/pull/3), [#5](https://github.com/ryanilano/subfolio-astro/pull/5), [#24](https://github.com/ryanilano/subfolio-astro/pull/24)).
+- One shared file walker: dot folders are never read, symlinks are followed only inside the content root, and cycles are refused ([#35](https://github.com/ryanilano/subfolio-astro/pull/35)).
+- Build caches are keyed by content root and swept of stale files; feed links are limited to http(s); sharp 0.35.5 ([#37](https://github.com/ryanilano/subfolio-astro/pull/37), [#39](https://github.com/ryanilano/subfolio-astro/pull/39), [#40](https://github.com/ryanilano/subfolio-astro/pull/40), [#43](https://github.com/ryanilano/subfolio-astro/pull/43)).
+- Licensed AGPL-3.0-or-later with front-door attribution to the original Subfolio by AREA17 ([#21](https://github.com/ryanilano/subfolio-astro/pull/21)); demo footer carries the credit ([#41](https://github.com/ryanilano/subfolio-astro/pull/41), [#42](https://github.com/ryanilano/subfolio-astro/pull/42)).
+
+### Fixed
+
+- Textile keeps top-level HTML5 blocks (`header`, `figure`, `section` and others) instead of escaping them ([#44](https://github.com/ryanilano/subfolio-astro/pull/44)).
+- Filenames containing `%`, `#` and `?` publish under their real names; the sitemap follows the listing rules ([#36](https://github.com/ryanilano/subfolio-astro/pull/36), [#39](https://github.com/ryanilano/subfolio-astro/pull/39)).
+- Base-path links for the live demo listing, folder, file and slide pages ([#17](https://github.com/ryanilano/subfolio-astro/pull/17), [#18](https://github.com/ryanilano/subfolio-astro/pull/18)).
+- Featured files no longer 404 ([#20](https://github.com/ryanilano/subfolio-astro/pull/20)).
+- Thumbnail size cap read from `settings.yml`, and featured cards no longer clip their content ([#11](https://github.com/ryanilano/subfolio-astro/pull/11)).
+- Malformed RSS feeds fall back to a tolerant re-parse ([3405daf](https://github.com/ryanilano/subfolio-astro/commit/3405daf92ea4446b769d57e32d8f43e67b99bb03)).
+
+## Pre-1.0 notes
+
 Modernized pipeline (was: grunt svgcss + hand-encoded autoprefixer "last 5 versions"):
 
 - SVGs are optimized with SVGO (drops Illustrator cruft, shortens paths) and embedded with mini-svg-data-uri's minimal escaping. This is far smaller than the old `charset=US-ASCII` + full encodeURIComponent() form, pixel-identical rendering.
 - Vendor prefixing targets come from a single `browserslist` query (package.json "browserslist": ["defaults"]) via lightningcss's browserslistToTargets()... no more hand-encoded version ints, and IE/dead-browser prefixes are gone.
+
+[1.0.0]: https://github.com/ryanilano/subfolio-astro/releases/tag/v1.0.0

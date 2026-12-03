@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ContentTree } from "./src/lib/contentWalk.ts";
 import { fromParam, hasStandIn, withRealNames } from "./src/lib/routeParam.ts";
+import { sweepUnpublishable } from "./src/lib/distSweep.ts";
 
 // Deploy knobs (content-free): the archive deploy (archive.ilano.fyi) overrides
 // the site URL and opts out of indexing via env vars; both default to the public
@@ -97,6 +98,23 @@ function distNames() {
   };
 }
 
+/**
+ * After the build, remove dot-prefixed and -access files and folders (keeping the
+ * root /.well-known/ and /.nojekyll). Astro copies public/ untouched, so this is
+ * the one guard for a .gitignore, .DS_Store or -access file dropped under public/. See src/lib/distSweep.ts.
+ */
+function distUnpublishable() {
+  return {
+    name: "subfolio-dist-unpublishable",
+    hooks: {
+      "astro:build:done": ({ dir, logger }) => {
+        const removed = sweepUnpublishable(fileURLToPath(dir));
+        if (removed.length) logger.info(`removed ${removed.length} unpublishable path(s): ${removed.join(", ")}`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: siteUrl,
   base: basePath,
@@ -105,8 +123,8 @@ export default defineConfig({
   // A noindex build ships no sitemap — don't advertise private URLs in a
   // machine-readable index.
   integrations: noindex
-    ? [distNames()]
-    : [sitemap({ filter: sitemapFilter(), serialize: sitemapSerialize }), distNames()],
+    ? [distNames(), distUnpublishable()]
+    : [sitemap({ filter: sitemapFilter(), serialize: sitemapSerialize }), distNames(), distUnpublishable()],
 
   image: {
     service: { entrypoint: "astro/assets/services/sharp" },

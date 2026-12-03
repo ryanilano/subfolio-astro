@@ -8,6 +8,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The top banner linking to the Subfolio-Astro docs ("Docs & source · live Subfolio-Astro demo") is gone from every page, along with its `SUBFOLIO_DEMO_BANNER` switch. The README still links to the docs, and the default footer credit (`site_footer_credit` in `config/settings.yml`) still links to the source.
 
+### Fixed
+
+- Dot-prefixed and `-access` files and folders under `public/` (a `.gitignore` in a mirrored folder, a `.DS_Store`, a `-access` file) no longer ship: Astro copies `public/` untouched, so the build now removes every such path from `dist/` after it finishes, keeping the root `/.well-known/` and `/.nojekyll`.
+- The ryanilano theme's favicon pointed at `/config/themes/default/images/favicon.ico`, a PHP-engine path the port never serves, so every page asked for a missing file. It now uses `/images/favicon.ico` from `public/`, like the default theme.
+
 ## [1.0.0] - 2026-11-28
 
 First tagged release of the Astro port of Subfolio. It covers everything from the first commit through [#44](https://github.com/ryanilano/subfolio-astro/pull/44).

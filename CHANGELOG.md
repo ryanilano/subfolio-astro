@@ -10,7 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- Dot-prefixed files and folders under `public/` (a `.gitignore` in a mirrored folder, a `.DS_Store`) no longer ship: Astro copies `public/` untouched, so the build now removes every dot-prefixed path from `dist/` after it finishes, keeping the root `/.well-known/` and `/.nojekyll`.
+- Dot-prefixed and `-access` files and folders under `public/` (a `.gitignore` in a mirrored folder, a `.DS_Store`, a `-access` file) no longer ship: Astro copies `public/` untouched, so the build now removes every such path from `dist/` after it finishes, keeping the root `/.well-known/` and `/.nojekyll`.
 - The ryanilano theme's favicon pointed at `/config/themes/default/images/favicon.ico`, a PHP-engine path the port never serves, so every page asked for a missing file. It now uses `/images/favicon.ico` from `public/`, like the default theme.
 
 ## [1.0.0] - 2026-11-28

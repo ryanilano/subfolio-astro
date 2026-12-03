@@ -99,7 +99,8 @@ function distNames() {
 }
 
 /**
- * After the build, remove dot-prefixed files and folders (keeping /.well-known/).
+ * After the build, remove dot-prefixed files and folders (keeping the root
+ * /.well-known/ and /.nojekyll).
  * Astro copies public/ untouched, so this is the one guard for a .gitignore or
  * .DS_Store dropped under public/. See src/lib/distSweep.ts.
  */

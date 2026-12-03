@@ -4,8 +4,8 @@
  * 1. Astro copies public/ into dist/ untouched, so a dot-prefixed file placed
  *    under public/ (a .gitignore inside a mirrored folder, a .DS_Store) would
  *    ship. sweepDotEntries() removes every dot-prefixed file and folder from
- *    the build output after the build, keeping /.well-known/ (README "What
- *    never publishes").
+ *    the build output after the build, keeping the root /.well-known/ and
+ *    /.nojekyll (README "What never publishes").
  * 2. Every theme's site_favicon_url points at a file that public/ actually
  *    ships, so the <link rel="icon"> on every page resolves.
  *
@@ -22,7 +22,7 @@ import { sweepDotEntries } from "../src/lib/distSweep.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-test("sweepDotEntries removes dot files and folders at any depth, keeps .well-known", () => {
+test("sweepDotEntries removes dot files and folders at any depth, keeps root .well-known and .nojekyll", () => {
   const dist = mkdtempSync(join(tmpdir(), "subfolio-dist-sweep-"));
   try {
     mkdirSync(join(dist, "original-2015", "directory"), { recursive: true });
@@ -34,16 +34,19 @@ test("sweepDotEntries removes dot files and folders at any depth, keeps .well-kn
     writeFileSync(join(dist, "a", "page.html"), "<p>kept</p>");
     mkdirSync(join(dist, ".well-known"), { recursive: true });
     writeFileSync(join(dist, ".well-known", "security.txt"), "Contact: x");
+    writeFileSync(join(dist, ".nojekyll"), "");
+    writeFileSync(join(dist, "a", ".nojekyll"), "");
 
     const removed = sweepDotEntries(dist);
 
-    assert.deepEqual(removed.sort(), [".DS_Store", "a/.git", "original-2015/directory/.gitignore"]);
+    assert.deepEqual(removed.sort(), [".DS_Store", "a/.git", "a/.nojekyll", "original-2015/directory/.gitignore"]);
     assert.ok(!existsSync(join(dist, "original-2015", "directory", ".gitignore")));
     assert.ok(!existsSync(join(dist, ".DS_Store")));
     assert.ok(!existsSync(join(dist, "a", ".git")));
     assert.ok(existsSync(join(dist, "original-2015", "directory", "index.html")));
     assert.ok(existsSync(join(dist, "a", "page.html")));
     assert.ok(existsSync(join(dist, ".well-known", "security.txt")));
+    assert.ok(existsSync(join(dist, ".nojekyll")), "root .nojekyll is kept for GitHub Pages");
   } finally {
     rmSync(dist, { recursive: true, force: true });
   }

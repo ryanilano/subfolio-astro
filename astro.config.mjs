@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ContentTree } from "./src/lib/contentWalk.ts";
 import { fromParam, hasStandIn, withRealNames } from "./src/lib/routeParam.ts";
+import { sweepDotEntries } from "./src/lib/distSweep.ts";
 
 // Deploy knobs (content-free): the archive deploy (archive.ilano.fyi) overrides
 // the site URL and opts out of indexing via env vars; both default to the public
@@ -97,6 +98,23 @@ function distNames() {
   };
 }
 
+/**
+ * After the build, remove dot-prefixed files and folders (keeping /.well-known/).
+ * Astro copies public/ untouched, so this is the one guard for a .gitignore or
+ * .DS_Store dropped under public/. See src/lib/distSweep.ts.
+ */
+function distDotfiles() {
+  return {
+    name: "subfolio-dist-dotfiles",
+    hooks: {
+      "astro:build:done": ({ dir, logger }) => {
+        const removed = sweepDotEntries(fileURLToPath(dir));
+        if (removed.length) logger.info(`removed ${removed.length} dot-prefixed path(s): ${removed.join(", ")}`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: siteUrl,
   base: basePath,
@@ -105,8 +123,8 @@ export default defineConfig({
   // A noindex build ships no sitemap — don't advertise private URLs in a
   // machine-readable index.
   integrations: noindex
-    ? [distNames()]
-    : [sitemap({ filter: sitemapFilter(), serialize: sitemapSerialize }), distNames()],
+    ? [distNames(), distDotfiles()]
+    : [sitemap({ filter: sitemapFilter(), serialize: sitemapSerialize }), distNames(), distDotfiles()],
 
   image: {
     service: { entrypoint: "astro/assets/services/sharp" },

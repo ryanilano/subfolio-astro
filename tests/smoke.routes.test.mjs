@@ -46,7 +46,7 @@ test("hidden directory does not leak into the root listing", () => {
 
 test("gallery <img> keeps the aspect-ratio guard (Findings #1 regression)", () => {
   // The gallery img rule must keep width:auto, or source-sized width attributes
-  // squish the thumbnails. See docs/TESTING.md Findings #1.
+  // squish the thumbnails. See TESTING.md Findings #1 at commit 7e180da.
   const css = distFile("css/main.css");
   // \s* before the brace: B1 (Phase B) minifies main.css, so the rule is
   // `.gallery li a img{...}` with no space. Match both minified and unminified.

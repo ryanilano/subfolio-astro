@@ -95,7 +95,7 @@ three engines.
 ignores case and surrounding spaces, treats unset or empty as `markdown`, and stops the
 build on any other value with a message listing `none, textile, markdown`. The `text_rendering` key in `config/settings.yml` is
 not read (`src/lib/site.ts`). One source means config time and render time can't
-disagree, which is the split-build bug recorded in `docs/TESTING.md` Findings #3.
+disagree, which is the split-build bug recorded in [TESTING.md Findings #3](https://github.com/ryanilano/subfolio-astro/blob/7e180da/docs/TESTING.md) (removed; last copy at 7e180da).
 
 | Value | Engine | Output |
 |---|---|---|

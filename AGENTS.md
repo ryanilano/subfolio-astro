@@ -25,7 +25,7 @@ The build only compiles routes that are reached. A component no route instantiat
 ## Component porting conventions
 
 - Output filenames are **PascalCase** (`Vid.astro`, `DownloadBox.astro`) even though PHP sources are lowercase. Match `src/components/filekinds/Img.astro`.
-- Filekind components take a `file: FileViewData` prop; listing components take a `FolderEntry`. Contract: `src/components/README.md`; data shapes: `src/loaders/schema.ts` + `src/lib/fileHelpers.ts`.
+- Filekind components take a `file: FileViewData` prop; listing components take a `FolderEntry`. Enforced by `tests/unit.agent-rules.test.mjs`; data shapes: `src/loaders/schema.ts` + `src/lib/fileHelpers.ts`.
 - Keep markup + CSS classes **identical** to PHP output — goal is visual diffing. Port logic, not design.
 
 ## DeepSeek output needs a render check, not just a build check

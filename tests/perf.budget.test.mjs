@@ -4,8 +4,8 @@
  * Asserts the SHAPE of the report scripts/perf-budget.mjs writes (so later
  * phases can trust the JSON they read deltas from), and surfaces soft-ceiling
  * breaches as `WARN` console lines that DO NOT fail the test — mirroring the
- * harness's own warn-only posture (plans/zippy-coalescing-rainbow.md "measure,
- * don't block"). Only structural breakage fails here.
+ * harness's own warn-only posture ("measure, don't block", docs/ROADMAP.md
+ * Milestone 6). Only structural breakage fails here.
  *
  * Depends on dist/perf-budget.json existing, which means the harness must have
  * run against a build. Run:  npm run perf && node --test tests/perf.budget.test.mjs

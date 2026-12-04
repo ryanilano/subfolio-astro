@@ -18,7 +18,11 @@ CI deploys only when the build and `test`, `test:seo`, `test:a11y:built` pass ([
 
 - Keep the suite fully green. Never call a red test "known failing": the last two turned out to be a config trap that leaked the content repo's `.git` into `dist/`.
 - A green build does not prove a render. `tests/unit.agent-rules.test.mjs` and `tests/smoke.render-traps.test.mjs` catch the Astro interpolation traps; for a new or changed component, also read its built HTML.
+- Escape every value you join into a `set:html` string (`esc()` in `src/layouts/Header.astro`): Astro does not escape it.
+- Judge a render in `npm run build && npm run preview`, not dev, and hard-refresh after a rebuild (`/css/main.css` and `/js/main.js` are cached). Popups, masonry, sort links and hover are client-side and untested: check them by eye there.
 - Keep markup and CSS classes identical to the PHP output at the pinned upstream commit (README "Upstream reference"). Port logic, not design.
+- Read the PHP at the pin, never the fork's HEAD: `git show ec8889e:<path>` (PORT-FACTS.md, "Trap when verifying locally").
 - Every walk of the content tree goes through `src/lib/contentWalk.ts`, the one publication policy.
+- `-access` files are parsed but not enforced: everything served is public.
 - Parse user files leniently: one malformed YAML must not break the build.
 - The content dir lives in `.env.content`, never `.env` (README, "Why `.env.content`").

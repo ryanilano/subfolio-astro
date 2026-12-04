@@ -49,7 +49,7 @@ test("components and layouts use PascalCase filenames", () => {
 
 test("filekind components take a `file: FileViewData` prop", () => {
   const bad = files(join(SRC, "components", "filekinds"), [".astro"])
-    .filter((f) => !/\bfile\??\s*:\s*FileViewData\b/.test(readFileSync(f, "utf8")))
+    .filter((f) => !/\bfile\s*:\s*FileViewData\b/.test(readFileSync(f, "utf8")))
     .map(rel);
   assert.deepEqual(bad, [], `declare \`interface Props { file: FileViewData }\` (src/lib/fileHelpers.ts), following Img.astro: ${bad.join(", ")}`);
 });
@@ -86,11 +86,64 @@ test("<script src=...> is:inline (public/ assets are not bundled)", () => {
   assert.deepEqual(bad, [], `add is:inline, or the build tries to bundle the public/ file and fails: ${bad.join("; ")}`);
 });
 
+// Drop // and /* */ comments so a comment naming a file does not count as an import.
+const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
 test("every component and layout is imported somewhere (a green build skips unused ones)", () => {
   // astro build compiles only what a route reaches, so an unused component's render bugs stay invisible.
-  const sources = files(SRC, [".astro", ".ts", ".mjs"]).map((f) => [f, readFileSync(f, "utf8")]);
-  const bad = componentFiles
-    .filter((f) => !sources.some(([other, text]) => other !== f && text.includes(`/${basename(f)}`)))
-    .map(rel);
+  const sources = files(SRC, [".astro", ".ts", ".mjs"]).map((f) => [f, stripComments(readFileSync(f, "utf8"))]);
+  const imported = (f) => {
+    const re = new RegExp(`\\bimport\\b[^;]*?from\\s*["'][^"']*/${basename(f).replace(".", "\\.")}["']`);
+    return sources.some(([other, text]) => other !== f && re.test(text));
+  };
+  const bad = componentFiles.filter((f) => !imported(f)).map(rel);
   assert.deepEqual(bad, [], `import it from a route (or delete it), then build and check its rendered HTML: ${bad.join(", ")}`);
+});
+
+test("asset URLs go through assetUrl(), not a literal /directory/ path", () => {
+  // The raw-bytes route sits under the site root; a hard-coded /directory/ breaks a sub-path deploy.
+  const bad = [];
+  for (const f of astroFiles) {
+    for (const m of readFileSync(f, "utf8").matchAll(/\b(src|href)\s*=\s*[{"'`]+\/directory\//g)) bad.push(`${rel(f)}: ${m[0]}`);
+  }
+  assert.deepEqual(bad, [], `build the URL with assetUrl() (src/lib/routing.ts): ${bad.join("; ")}`);
+});
+
+test("Listing.astro keeps the PHP partial order", () => {
+  const src = readFileSync(join(SRC, "components", "listing", "Listing.astro"), "utf8");
+  const order = [
+    '<InlineEmbeds embeds={entry.embeds.top}', "<Features ", "<Gallery ",
+    '<InlineEmbeds embeds={entry.embeds.middle}', "<FilesAndFolders ", "<Related ",
+    '<InlineEmbeds embeds={entry.embeds.bottom}',
+  ];
+  const at = order.map((s) => src.indexOf(s));
+  assert.ok(at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1])), `keep the upstream order: ${order.join(" > ")}`);
+});
+
+test("AGENTS.md keeps its guardrails (anchors)", () => {
+  // These are the rules no test can check; deleting one needs a deliberate edit here too.
+  const text = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
+  const anchors = [
+    'Never call a red test "known failing"',
+    "A green build does not prove a render",
+    "read its built HTML",
+    "set:html",
+    "npm run preview",
+    "Keep markup and CSS classes identical to the PHP output at the pinned upstream commit",
+    "Port logic, not design",
+    "git show ec8889e",
+    "src/lib/contentWalk.ts",
+    "the one publication policy",
+    "parsed but not enforced",
+    "one malformed YAML must not break the build",
+    ".env.content",
+    "test:a11y:built",
+  ];
+  const missing = anchors.filter((a) => !text.includes(a));
+  assert.deepEqual(missing, [], `restore these AGENTS.md rules, or remove the anchor on purpose: ${missing.join(" | ")}`);
+});
+
+test("YAML parsing is lenient: malformed input returns {}", async () => {
+  const { parseSubfolioYaml } = await import("../src/loaders/yaml.ts");
+  assert.deepEqual(parseSubfolioYaml("a: [\n  b: {"), {});
 });

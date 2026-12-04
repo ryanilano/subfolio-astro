@@ -33,11 +33,7 @@ npm-debug.log*
 .preview-dev/
 # macOS
 .DS_Store
-# personal Claude Code config + hooks (not shared; fan-out workers don't push).
-# Ignore the contents but NOT the dir itself, so the skills exception below can
-# re-include them (git won't descend into a fully-excluded directory).
-.claude/*
-# ...but DO version-control shared skills (the handoff workflow, etc.)
-!.claude/skills/
+# personal Claude Code config, hooks and skills (not shared)
+.claude/
 # legacy PHP Subfolio config dump — local reference for diffing, never committed
 config-legacy/

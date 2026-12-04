@@ -1,33 +1,28 @@
 # AGENTS.md
 
-Cross-agent guidance for any AI tool in this repo (Claude Code, DeepSeek fan-out workers, Cursor, Codex, Aider). Committed because each parallel worktree agent starts with empty private memory. Architecture + build commands are in [CLAUDE.md](CLAUDE.md); this file holds the non-obvious gotchas.
+Astro 6 static port of [Subfolio](https://github.com/ryanilano/subfolio) (PHP) for Cloudflare Pages. A content loader (`src/loaders/`) walks a folder on disk at build time; file-naming conventions encode structure. Site-author docs: [README.md](README.md). Behavior specs: [docs/spec/](docs/spec/). Status: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Astro: `<style>` and `<script>` are NOT interpolated
+## Commands
 
-Astro treats `{expr}` inside `<style>` and raw-text `<script type="text/template">` as static text — it does not evaluate them.
+```sh
+npm run build            # gen-* pre-passes + astro check + astro build
+npm run test             # source lints + smoke tests against dist/ (build first)
+npm run test:seo         # head tags against dist/
+npm run test:a11y        # axe + contrast (rebuilds)
+./dev-content.sh build   # live content from .env.content (README "Content Root")
+```
 
-- `{palette.back}` in `<style>` → **build fails** (lightningcss: "Unexpected token CurlyBracketBlock").
-- `{site_root}` in `<script type="text/template">` → emitted literally as `{site_root}`.
+CI deploys only when the build and `test`, `test:seo`, `test:a11y:built` pass ([deploy.yml](.github/workflows/deploy.yml)).
 
-**Fix:** build the content as a string in frontmatter, emit with `set:html={...}` (matches how upstream PHP `template_colors.php`/`header.inc.php` echo these). See `src/layouts/Layout.astro` (`colorCss`) and `src/layouts/Header.astro` (`dropdownHtml`). HTML-escape interpolated values when building the string yourself.
+## What the tests can't check
 
-Same family:
-
-- `<script src="/js/foo.js">` pointing at a `public/` asset needs `is:inline` or the build fails bundling it.
-- Astro auto-escapes `{expr}` in markup. Don't put entities like `&mdash;` in an interpolated string — they double-escape to `&amp;mdash;`. Use the literal char (`—`).
-
-## A green `astro build` does NOT prove a component renders
-
-The build only compiles routes that are reached. A component no route instantiates keeps its render bugs invisible. (Phase 2 Gate's `Layout.astro` shipped four render bugs because its only route emitted its own HTML and never used `Layout`.)
-
-**Before claiming a component works:** add a throwaway `src/pages/` page importing it with realistic props, `astro build`, grep output for leftover `{...}` and assert key markup is present. Delete the test page after.
-
-## Component porting conventions
-
-- Output filenames are **PascalCase** (`Vid.astro`, `DownloadBox.astro`) even though PHP sources are lowercase. Match `src/components/filekinds/Img.astro`.
-- Filekind components take a `file: FileViewData` prop; listing components take a `FolderEntry`. Contract: `src/components/README.md`; data shapes: `src/loaders/schema.ts` + `src/lib/fileHelpers.ts`.
-- Keep markup + CSS classes **identical** to PHP output — goal is visual diffing. Port logic, not design.
-
-## DeepSeek output needs a render check, not just a build check
-
-DeepSeek workers' recurring failure is "Astro treated as PHP" (the interpolation trap above). Review by rendering, not by trusting a green build.
+- Keep the suite fully green. Never call a red test "known failing": the last two turned out to be a config trap that leaked the content repo's `.git` into `dist/`.
+- A green build does not prove a render. Astro ships `{expr}` literally inside `<style>` and raw `<script>` (`is:inline`, `type="text/template"`): build the string in frontmatter and emit it with `set:html`. `tests/unit.agent-rules.test.mjs` flags only a bare `{name}` in `<style>` and `text/template` scripts, not `is:inline` or `{a + b}`, `{x["y"]}`, `{fn()}`; for a new or changed component, also read its built HTML.
+- Escape every value you join into a `set:html` string (`esc()` in `src/layouts/Header.astro`): Astro does not escape it.
+- Judge a render in `npm run build && npm run preview`, not dev, and hard-refresh after a rebuild (`/css/main.css` and `/js/main.js` are cached). Popups, masonry, sort links and hover are client-side and untested: check them by eye there.
+- Keep markup and CSS classes identical to the PHP output at the pinned upstream commit (README "Upstream reference"). Port logic, not design.
+- Read the PHP at the pin, never the fork's HEAD: `git show ec8889e:<path>` (PORT-FACTS.md, "Trap when verifying locally").
+- Every walk of the content tree goes through `src/lib/contentWalk.ts`, the one publication policy.
+- `-access` files are parsed but not enforced: everything served is public.
+- Parse user files leniently: one malformed YAML must not break the build.
+- The content dir lives in `.env.content`, never `.env` (README, "Why `.env.content`").

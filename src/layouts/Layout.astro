@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { ClientRouter } from "astro:transitions";
 import { siteConfig, defaultOptions, activeTheme, type Options } from "../lib/site.ts";
 import { loadColorPalette, type ColorPalette } from "../lib/colors.ts";
+import { gaTrackerJs } from "../lib/analytics.ts";
 import Header from "./Header.astro";
 import Footer from "./Footer.astro";
 
@@ -97,6 +98,10 @@ const faviconType = (faviconExt && FAVICON_MIME[faviconExt]) || "image/vnd.micro
 
 // Full page title: "Page Title — Site Title" or just "Site Title"
 const fullTitle = title ? `${title} — ${site_title}` : site_title;
+
+// GA tracker body (src/lib/analytics.ts), emitted with set:html below: Astro does
+// not interpolate inside an is:inline script.
+const gaTracker = gaTrackerJs(google_analytics_code);
 
 // Base-path prefix for hardcoded static-asset hrefs (fonts/css/js/favicon).
 // import.meta.env.BASE_URL always ends in "/" — never add a leading slash after it.
@@ -366,12 +371,7 @@ const colorCss = `
         var gaJsHost = (("https:" == document.location.protocol) ? "https://ssl." : "http://www.");
         document.write(unescape("%3Cscript src='" + gaJsHost + "google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));
       </script>
-      <script type="text/javascript" is:inline>
-        try {{
-        var pageTracker = _gat._getTracker("{google_analytics_code}");
-        pageTracker._trackPageview();
-        }} catch(err) {{}}
-      </script>
+      <script type="text/javascript" is:inline set:html={gaTracker}></script>
     </>
   )}
 

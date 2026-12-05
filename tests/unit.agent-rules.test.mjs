@@ -65,11 +65,14 @@ test("no {expr} inside <style>: Astro does not interpolate it", () => {
   assert.deepEqual(bad, [], `build the CSS as a string in frontmatter and emit <style set:html={css}> (see colorCss in Layout.astro): ${bad.join("; ")}`);
 });
 
-test('<script type="text/template"> bodies come from set:html, not inline {expr}', () => {
+test('<script type="text/template">, is:inline and define:vars bodies come from set:html, not inline {expr}', () => {
+  // Astro ships these script bodies as raw text (define:vars implies is:inline), so {name}
+  // reaches the page literally.
   const bad = [];
   for (const f of astroFiles) {
     for (const { attrs, body } of rawBlocks(readFileSync(f, "utf8"), "script")) {
-      if (!/type=["']text\/template["']/.test(attrs) || /set:html/.test(attrs)) continue;
+      const raw = /type=["']text\/template["']/.test(attrs) || /\b(is:inline|define:vars)\b/.test(attrs);
+      if (!raw || /set:html/.test(attrs)) continue;
       if (EXPR.test(body)) bad.push(`${rel(f)}: ${body.match(EXPR)[0]}`);
     }
   }

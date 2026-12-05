@@ -7,7 +7,8 @@
 /**
  * Returns the tracker script body for a GA code, or "" when no code is set.
  * JSON.stringify quotes and escapes the code as a JS string literal; "<" becomes
- * < so a value can never close the <script> element early.
+ * the six-character escape backslash-u003c, so a value can never close the
+ * <script> element early.
  */
 export function gaTrackerJs(code: string): string {
   if (!code) return "";

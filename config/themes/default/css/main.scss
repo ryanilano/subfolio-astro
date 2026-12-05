@@ -299,6 +299,10 @@ MODULE SPACING
 }
 .skip-link:focus {
   top: 0;
+  /* Above the fixed mobile breadcrumb bar and dropdown ($z-index__dropdown) and the
+     notice, whichever is higher, so neither covers the focused link (WCAG 2.2 SC 2.4.11).
+     The search overlay stays above it: it is modal while open. */
+  z-index: max($z-index__dropdown, $z-index__notice) + 1;
 }
 
 /* Visible focus ring for keyboard navigation */

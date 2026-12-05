@@ -17,7 +17,7 @@ CI deploys only when the build and `test`, `test:seo`, `test:a11y:built` pass ([
 ## What the tests can't check
 
 - Keep the suite fully green. Never call a red test "known failing": the last two turned out to be a config trap that leaked the content repo's `.git` into `dist/`.
-- A green build does not prove a render. Astro ships `{expr}` literally inside `<style>` and raw `<script>` (`is:inline`, `type="text/template"`): build the string in frontmatter and emit it with `set:html`. `tests/unit.agent-rules.test.mjs` flags only a bare `{name}` in `<style>` and `text/template` scripts, not `is:inline` or `{a + b}`, `{x["y"]}`, `{fn()}`; for a new or changed component, also read its built HTML.
+- A green build does not prove a render. Astro ships `{expr}` literally inside `<style>` and raw `<script>` (`is:inline`, `type="text/template"`): build the string in frontmatter and emit it with `set:html`. `tests/unit.agent-rules.test.mjs` flags only a bare `{name}` in `<style>`, `text/template` and `is:inline` scripts, not `{a + b}`, `{x["y"]}`, `{fn()}`; for a new or changed component, also read its built HTML.
 - Escape every value you join into a `set:html` string (`esc()` in `src/layouts/Header.astro`): Astro does not escape it.
 - Judge a render in `npm run build && npm run preview`, not dev, and hard-refresh after a rebuild (`/css/main.css` and `/js/main.js` are cached). Popups, masonry, sort links and hover are client-side and untested: check them by eye there.
 - Keep markup and CSS classes identical to the PHP output at the pinned upstream commit (README "Upstream reference"). Port logic, not design.

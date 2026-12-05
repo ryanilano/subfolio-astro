@@ -7,7 +7,8 @@
  * total font bytes broken down by format, total image bytes, and the largest
  * single assets. Prints a table and writes dist/perf-budget.json.
  *
- * WARN-ONLY by the locked milestone decision (plans/zippy-coalescing-rainbow.md
+ * WARN-ONLY by the locked milestone decision (plans/complete/milestone6-perf-build-modernization.md, removed; last copy at
+ * https://github.com/ryanilano/subfolio-astro/blob/7e180da/plans/complete/milestone6-perf-build-modernization.md,
  * "Budgets: measure, don't block"): soft ceilings are logged as `WARN` lines but
  * this script NEVER exits non-zero. It is a scoreboard, not a CI gate.
  *

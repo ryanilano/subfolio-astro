@@ -44,7 +44,9 @@ export interface ThumbnailResult {
    *    user-authored original is never rewritten — only these derived siblings
    *    are generated, and the original remains the `<img>` fallback.
    *
-   * Phase C (WebP/AVIF) — see plans/elegant-coalescing-bee.md.
+   * Phase C (WebP/AVIF) — see
+   *    https://github.com/ryanilano/subfolio-astro/blob/7e180da/plans/complete/milestone6-phaseC-thumbnail-picture-webp-avif.md
+   *    (removed; last copy at 7e180da).
    */
   sources?: { avif?: string; webp?: string };
 }

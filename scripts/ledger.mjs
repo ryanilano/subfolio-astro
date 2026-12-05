@@ -1,7 +1,8 @@
 /**
  * Model/token ledger — Milestone 6, Phase A (the accountability requirement).
  *
- * The fan-out runner (docs/run-deepseek-perf.sh) launches each worker with
+ * The fan-out runner (docs/run-deepseek-perf.sh, removed; last copy at 7e180da:
+ * https://github.com/ryanilano/subfolio-astro/blob/7e180da/docs/run-deepseek-perf.sh) launches each worker with
  * `claude -p --output-format json` and tees the result JSON to
  * <worktree-dir>/<task-id>.json. This script reads every such JSON for per-task
  * token/turn/wall-time, and writes a Markdown table to stdout plus
@@ -239,7 +240,7 @@ function main() {
     }
   } else {
     md.push(
-      "- _(no proxy-cost snapshots — run via docs/run-deepseek-perf.sh, which passes " +
+      "- _(no proxy-cost snapshots — run via the fan-out runner (docs/run-deepseek-perf.sh, removed; last copy at 7e180da), which passes " +
         "--cost-before/--cost-after. Backend routing is UNVERIFIED for this run.)_",
     );
   }

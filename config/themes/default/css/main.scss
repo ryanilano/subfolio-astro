@@ -299,6 +299,9 @@ MODULE SPACING
 }
 .skip-link:focus {
   top: 0;
+  /* Above the fixed mobile breadcrumb bar and dropdown ($z-index__dropdown) and the
+     notice, so the focused link is never covered (WCAG 2.2 SC 2.4.11). */
+  z-index: $z-index__notice + 1;
 }
 
 /* Visible focus ring for keyboard navigation */

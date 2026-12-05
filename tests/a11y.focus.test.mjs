@@ -72,6 +72,7 @@ for (const route of ROUTES) {
     // Any CSS or JS that fails to load would make the hit test pass for the wrong reason
     const failed = [];
     page.on("response", (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
+    page.on("requestfailed", (r) => failed.push(`failed ${r.url()}`)); // network-level failures
     try {
       const resp = await page.goto(`${baseUrl}/${encodeURIComponent(route)}`, { waitUntil: "networkidle" });
       assert.ok(resp?.ok(), `failed to load "${route}"`);

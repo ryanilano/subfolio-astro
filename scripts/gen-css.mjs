@@ -1,183 +1,71 @@
 /**
- * Pre-build CSS generation — runs BEFORE `astro build`/`astro dev` (see package.json),
- * alongside gen-thumbs.mjs.
+ * Compiles the theme SCSS to public/css, before `astro dev` and `astro build`.
  *
- * Theme model: the `default` theme IS the base stylesheet. Its editable SCSS lives in
- * config/themes/default/css/ and compiles to public/css/main.css + icons.css. Every
- * OTHER theme (config/themes/<name>/css/main.scss) is a thin override layer compiled to
- * public/css/theme-<name>.css and <link>ed AFTER main.css for the active theme
- * (Layout.astro), so its rules win the cascade. SUBFOLIO_CONFIG_DIR overrides the
- * config root (mirrors src/lib/site.ts).
+ * config/themes/default/css is the base stylesheet: main.css and icons.css. Any other
+ * theme's css/main.scss is a layer of overrides, theme-<name>.css, which Layout.astro
+ * links after main.css when that theme is active.
  *
- * Why a separate pass: the base entrypoints `@import 'icon-map'` — a Sass map of SVG
- * data-URIs that the *upstream grunt pipeline* generated (the `svgcss` task) and never
- * checked in. Without it, compiling main.scss fails with "Can't find stylesheet to
- * import". So this script reproduces that step: it builds src/img/_icon-map.scss from
- * the vendored SVG sources (resolved via load path, so it can't collide with the
- * icons.scss entrypoint), then compiles the entrypoints with dart-sass and adds vendor
- * prefixes (mirroring upstream's autoprefixer step).
- *
- * Modernized pipeline (was: grunt svgcss + hand-encoded autoprefixer "last 5 versions"):
- *   - SVGs are optimized with SVGO (drops Illustrator cruft, shortens paths) and
- *     embedded with mini-svg-data-uri's minimal escaping — far smaller than the old
- *     `charset=US-ASCII` + full encodeURIComponent() form, pixel-identical rendering.
- *   - Vendor prefixing targets come from a single `browserslist` query (package.json
- *     "browserslist": ["defaults"]) via lightningcss's browserslistToTargets() — no
- *     more hand-encoded version ints, and IE/dead-browser prefixes are gone.
- *
- * Generated artifacts (gitignored): src/img/_icon-map.scss, public/css/main.css,
- * public/css/icons.css, public/css/theme-*.css. The SVG sources in src/img/svg_source/
- * ARE committed (real source). Layout.astro's <link href="/css/main.css"> is unchanged —
- * we write to those exact paths.
+ * The base imports an `icon-map` that upstream's grunt `svgcss` task generated and never
+ * checked in, so this writes it first, from the SVGs in src/img/svg_source. Vendor
+ * prefixes follow the `browserslist` in package.json.
  */
-import * as sass from "sass";
-import { transform, browserslistToTargets } from "lightningcss";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import browserslist from "browserslist";
-import { optimize as svgo } from "svgo";
+import { browserslistToTargets, transform } from "lightningcss";
 import svgToTinyDataUri from "mini-svg-data-uri";
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-  mkdirSync,
-  rmSync,
-} from "node:fs";
-import { resolve, join, basename } from "node:path";
+import * as sass from "sass";
+import { optimize } from "svgo";
 
 const root = resolve(import.meta.dirname, "..");
-// Config root, honoring SUBFOLIO_CONFIG_DIR like src/lib/site.ts. Theme CSS lives under
-// <configDir>/themes/<name>/css/; the `default` theme holds the base stylesheet.
-const configDir = process.env.SUBFOLIO_CONFIG_DIR
-  ? resolve(process.env.SUBFOLIO_CONFIG_DIR)
-  : join(root, "config");
-const themesDir = join(configDir, "themes");
-const baseDir = join(themesDir, "default", "css"); // base stylesheet (= default theme)
+const themesDir = join(resolve(process.env.SUBFOLIO_CONFIG_DIR || join(root, "config")), "themes");
+const baseDir = join(themesDir, "default", "css");
 const imgDir = join(root, "src/img");
-const svgSourceDir = join(imgDir, "svg_source");
-const iconsPartial = join(imgDir, "_icon-map.scss");
+const svgDir = join(imgDir, "svg_source");
 const outDir = join(root, "public/css");
-
-// Upstream svgcss defaults (grunt/svgcss.js): defaultWidth/Height = 16px.
-const DEFAULT_DIM = 16;
-
-// Vendor-prefix targets from the package.json `browserslist` query. One source of
-// truth, also discoverable by any other browserslist-aware tooling.
 const targets = browserslistToTargets(browserslist());
 
-/**
- * Parse a `width="20px"`/`height="14px"` attribute off the <svg> tag. Run against the
- * RAW source before SVGO so icon sizing is robust even if optimization ever drops the
- * dimension attributes (SVGO's preset-default keeps them today, but don't depend on it).
- */
+/** An <svg> width or height in whole px; 16 when it has none, as in upstream's svgcss. */
 function dimOf(svg, attr) {
-  const m = svg.match(new RegExp(`<svg[^>]*\\b${attr}\\s*=\\s*"([0-9.]+)`, "i"));
-  return m ? Math.round(parseFloat(m[1])) : DEFAULT_DIM;
+  const match = svg.match(new RegExp(`<svg[^>]*\\b${attr}\\s*=\\s*"([0-9.]+)`, "i"));
+  return Math.round(parseFloat(match?.[1] ?? "16"));
 }
 
-/** Build the $icons Sass map partial from every SVG in svg_source/. */
-function generateIconsPartial() {
-  const files = readdirSync(svgSourceDir)
-    .filter((f) => f.endsWith(".svg"))
-    .sort();
-
-  const entries = files.map((file) => {
-    const name = basename(file, ".svg");
-    const raw = readFileSync(join(svgSourceDir, file), "utf8");
-    // Dimensions come from the raw markup, before SVGO touches the <svg> tag.
-    const width = dimOf(raw, "width");
-    const height = dimOf(raw, "height");
-    // SVGO strips the XML prolog, DOCTYPE, generator comments, Illustrator ids, and
-    // collapses path precision. mini-svg-data-uri then emits the minimally-escaped
-    // `data:image/svg+xml,...` form (" → ', only reserved chars percent-encoded).
-    const { data: optimized } = svgo(raw, { multipass: true, plugins: ["preset-default"] });
-    // mini-svg-data-uri uses single quotes for SVG attrs (smaller than %22), so the
-    // Sass string MUST be double-quoted to avoid a quote collision.
-    const datauri = svgToTinyDataUri(optimized);
-    return `  ${name}: ( datauri:"${datauri}", width:${width}px, height:${height}px ),`;
-  });
-
-  const out =
-    `/*!\n * Generated by scripts/gen-css.mjs — DON'T EDIT THIS FILE\n */\n` +
-    `$icons: (\n${entries.join("\n")}\n);\n`;
-
-  mkdirSync(imgDir, { recursive: true });
-  writeFileSync(iconsPartial, out);
-  return files.length;
+function iconEntry(file) {
+  const svg = readFileSync(join(svgDir, file), "utf8");
+  const { data } = optimize(svg, { multipass: true, plugins: ["preset-default"] });
+  // The data URI holds single quotes, so the Sass string needs double ones.
+  return `  ${basename(file, ".svg")}: ( datauri:"${svgToTinyDataUri(data)}", width:${dimOf(svg, "width")}px, height:${dimOf(svg, "height")}px ),`;
 }
 
-/**
- * Compile one SCSS entrypoint (absolute path) → prefixed, minified CSS at
- * public/css/<outName>.css. outName defaults to the entry's basename; pass it to
- * rename the output (e.g. theme entrypoints land at theme-<name>.css). loadPaths
- * defaults to the base dir + src/img so `@import 'resets'` / `@import 'icon-map'`
- * resolve; theme overrides pass their own dir ahead of the base.
- *
- * Returns the byte length written, or 0 when the compiled output is empty (a
- * comment-only override) — in that case no sheet is written and any stale prior
- * output is removed, so the cascade never gains an empty <link>.
- */
-function compile(entry, outName = basename(entry, ".scss"), loadPaths = [baseDir, imgDir]) {
-  const result = sass.compile(entry, {
+/** SCSS file to public/css/<name>.css. A file that compiles to nothing gets no sheet, and loses an old one. */
+function compile(entry, name, loadPaths = [baseDir, imgDir]) {
+  const { css } = sass.compile(entry, {
     loadPaths,
     silenceDeprecations: ["import", "global-builtin", "color-functions", "slash-div"],
     quietDeps: true,
   });
-  const { code } = transform({
-    filename: `${outName}.css`,
-    code: Buffer.from(result.css),
-    targets,
-    minify: true,
-  });
-  const outPath = join(outDir, `${outName}.css`);
-  if (code.length === 0) {
-    if (existsSync(outPath)) rmSync(outPath);
-    return 0;
+  const { code } = transform({ filename: `${name}.css`, code: Buffer.from(css), targets, minify: true });
+  const out = join(outDir, `${name}.css`);
+  rmSync(out, { force: true });
+  if (code.length === 0) return;
+  writeFileSync(out, code);
+  console.log(`[gen-css] ${name}.css ${(code.length / 1024).toFixed(1)}KB`);
+}
+
+const icons = readdirSync(svgDir).filter((file) => file.endsWith(".svg")).sort().map(iconEntry);
+writeFileSync(
+  join(imgDir, "_icon-map.scss"),
+  `/*!\n * Generated by scripts/gen-css.mjs — DON'T EDIT THIS FILE\n */\n$icons: (\n${icons.join("\n")}\n);\n`,
+);
+
+mkdirSync(outDir, { recursive: true });
+compile(join(baseDir, "main.scss"), "main");
+compile(join(baseDir, "icons.scss"), "icons");
+for (const theme of readdirSync(themesDir, { withFileTypes: true })) {
+  const cssDir = join(themesDir, theme.name, "css");
+  const entry = join(cssDir, "main.scss");
+  if (theme.isDirectory() && theme.name !== "default" && existsSync(entry)) {
+    compile(entry, `theme-${theme.name}`, [cssDir, baseDir, imgDir]);
   }
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(outPath, code);
-  return code.length;
 }
-
-/**
- * Compile each NON-default theme's override at <configDir>/themes/<name>/css/main.scss
- * → public/css/theme-<name>.css. These are thin layers <link>ed AFTER main.css for the
- * active theme (Layout.astro), so they win the cascade. The file is SCSS, but plain CSS
- * pasted in works too (SCSS is a CSS superset); loadPaths expose the base theme + src/img
- * so an override may `@use`/`@import` the shared variables, mixins and $icons map.
- *
- * `default` is skipped — it's the base, already compiled to main.css/icons.css. A theme
- * dir without css/main.scss, and a comment-only (empty-output) override, emit nothing.
- */
-function compileThemes() {
-  if (!existsSync(themesDir)) return [];
-  return readdirSync(themesDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== "default")
-    .map((d) => d.name)
-    .sort()
-    .map((name) => {
-      const themeCssDir = join(themesDir, name, "css");
-      const entry = join(themeCssDir, "main.scss");
-      if (!existsSync(entry)) return null;
-      const bytes = compile(entry, `theme-${name}`, [themeCssDir, baseDir, imgDir]);
-      return { name, bytes };
-    })
-    .filter((t) => t && t.bytes > 0);
-}
-
-function main() {
-  const iconCount = generateIconsPartial();
-  const mainBytes = compile(join(baseDir, "main.scss"), "main");
-  const iconsBytes = compile(join(baseDir, "icons.scss"), "icons");
-  const themes = compileThemes();
-  const themeSummary = themes
-    .map((t) => `theme-${t.name}.css ${(t.bytes / 1024).toFixed(1)}KB`)
-    .join(", ");
-  console.log(
-    `[gen-css] ${iconCount} icon(s) → _icon-map.scss; ` +
-      `main.css ${(mainBytes / 1024).toFixed(1)}KB, icons.css ${(iconsBytes / 1024).toFixed(1)}KB` +
-      (themeSummary ? `; ${themeSummary}` : ""),
-  );
-}
-
-main();

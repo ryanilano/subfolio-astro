@@ -1,74 +1,48 @@
 /**
- * RSS render-time reader — the consume side of the Phase 3 RSS slice. Reads the
- * feed items that scripts/gen-rss.mjs fetched into ./.rss-cache/ at build time.
- *
- * Sync + lenient + memoized, mirroring src/lib/imageMeta.ts: it only reads files
- * already on disk (no network at render — the fetch happened in the pre-build
- * pass), and returns [] on any miss so a missing/unfetched feed never breaks a
- * render. The cache-file path rule MUST stay in lockstep with gen-rss.mjs.
+ * The feed cache: scripts/gen-rss.mjs fetches each feed before the build, pages
+ * read it here (no network at render). One JSON file per feed URL, never published.
  */
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
-
-const cacheRoot = resolve(process.env.SUBFOLIO_RSS_CACHE ?? "./.rss-cache");
-
-export interface RssItem {
-  title: string;
-  description: string;
-  link: string;
-}
-
-interface CacheEntry {
-  feedurl: string;
-  fetchedAt: number;
-  items: RssItem[];
-}
-
-/** Shared cache-file path rule — MUST match scripts/gen-rss.mjs. */
-function cacheFileFor(feedurl: string): string {
-  const hash = createHash("sha1").update(feedurl).digest("hex");
-  return join(cacheRoot, `${hash}.json`);
-}
+import { z } from "astro/zod";
 
 /**
  * A feed item's link, or "" unless it is an absolute http(s) URL. The feed
  * publisher is not the site author, so a `javascript:` or `data:` link must
  * never reach an href (audit finding F3, 2026-11-15). Applied when gen-rss
- * writes the cache AND here when it is read, so a cache written before the
- * fix is cleaned too.
+ * writes the cache AND here when it is read, so an older cache is cleaned too.
  */
 export function webLink(link: unknown): string {
-  if (typeof link !== "string") return "";
-  const v = link.trim();
-  if (!URL.canParse(v)) return "";
-  // Return the parsed form: "https:example.com" or a control character would
-  // otherwise reach the href as typed and resolve as a path on this site.
-  if (!/^https?:\/\//i.test(v)) return "";
-  const url = new URL(v);
-  return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  const typed = typeof link === "string" ? link.trim() : "";
+  // The slashes are required: "https:example.com" parses, but as an href it is a path on this site.
+  return /^https?:\/\//i.test(typed) ? (URL.parse(typed)?.href ?? "") : "";
 }
 
-// Build-time memo: a given feed is read off disk once per build.
-const cache = new Map<string, RssItem[]>();
+const cachedFeed = z.object({
+  fetchedAt: z.number().catch(0),
+  items: z.array(
+    z.object({ title: z.coerce.string(), description: z.coerce.string(), link: z.unknown().transform(webLink) }),
+  ),
+});
 
-/**
- * Items for a feed URL, capped at `count`. Returns [] when the feed wasn't
- * fetched (no cache file), the file is malformed, or `feedurl` is empty.
- */
-export function rssItemsFor(feedurl: string, count = 10): RssItem[] {
-  if (!feedurl) return [];
+export type CachedFeed = z.infer<typeof cachedFeed>;
+export type RssItem = CachedFeed["items"][number];
 
-  let items = cache.get(feedurl);
-  if (!items) {
-    items = [];
-    try {
-      const entry = JSON.parse(readFileSync(cacheFileFor(feedurl), "utf8")) as CacheEntry;
-      if (Array.isArray(entry.items)) items = entry.items.map((it) => ({ ...it, link: webLink(it.link) }));
-    } catch {
-      /* missing / malformed cache → empty list */
-    }
-    cache.set(feedurl, items);
+export function feedCacheFile(feedurl: string): string {
+  const name = createHash("sha1").update(feedurl).digest("hex");
+  return join(resolve(process.env.SUBFOLIO_RSS_CACHE ?? "./.rss-cache"), `${name}.json`);
+}
+
+/** The cached feed, or null when it was never fetched or its file is malformed. */
+export function readCachedFeed(feedurl: string): CachedFeed | null {
+  try {
+    return cachedFeed.parse(JSON.parse(readFileSync(feedCacheFile(feedurl), "utf8")));
+  } catch {
+    return null; // a missing feed shows an empty list, it never breaks a page
   }
-  return items.slice(0, count);
+}
+
+export function rssItemsFor(feedurl: string, count = 10): RssItem[] {
+  return readCachedFeed(feedurl)?.items.slice(0, count) ?? [];
 }

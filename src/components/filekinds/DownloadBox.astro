@@ -1,41 +1,30 @@
 ---
-/**
- * Download box partial — ported from upstream _download_box.php.
- *
- * Props: a FileViewData object (from fileHelpers.ts). Renders the icon,
- * filename, metadata table (kind/size/date/comment), instructions, and
- * download button inside #download_box.
- */
+/** A file to download: upstream _download_box.php, and oplx.php for a zip. */
 import { t } from "../../lib/i18n.ts";
 import type { FileViewData } from "../../lib/fileHelpers.ts";
 
 interface Props {
-  file: FileViewData;
+  file: FileViewData<"download">;
 }
 
-const f = Astro.props.file;
+const { file } = Astro.props;
 ---
 
 <div id="download_box">
-  <a id="clickable-zone" href={f.link} target={f.target}>
-    <i class={`icon icon__grid icon__${f.iconGrid}`}>
-      <span class="icon__extension">{f.extension}</span>
+  <a id="clickable-zone" href={file.href} target="_blank">
+    <i class={`icon icon__grid icon__grid_${file.icon}`}>
+      <span class="icon__extension">{file.extension}</span>
     </i>
     <p id="filename">
-      {f.tag && <><i class={`tag ${f.tag}`}></i> &nbsp; </>}
-      {f.filename}
+      {file.isNew && <><i class="tag new"></i> &nbsp; </>}
+      {file.name}
     </p>
   </a>
   <dl>
-    <dt>{t("kind")}</dt><dd>{f.kindLabel}</dd>
-    <dt>{t("lastmodified")}</dt><dd>{f.lastmodified}</dd>
-    <dt>{t("size")}</dt><dd>{f.size}</dd>
-    {f.comment && f.comment !== "—" && (
-      <><dt>{t("comment")}</dt><dd>{f.comment}</dd></>
-    )}
+    {file.rows.map(([label, value]) => <><dt>{label}</dt><dd>{value}</dd> </>)}{file.comment && <><dt>{t("comment")}</dt><dd>{file.comment}</dd></>}
   </dl>
-  {f.instructions && <p id="instructions" set:html={f.instructions} />}
-  <a id="download" href={`${f.link}?download=true`} target={f.target} download>
-    {t("downloadfile")}
+  {file.instructions && <p id="instructions" set:html={file.instructions} />}
+  <a id="download" href={`${file.href}?download=true`} target="_blank" download>
+    {file.button}
   </a>
 </div>

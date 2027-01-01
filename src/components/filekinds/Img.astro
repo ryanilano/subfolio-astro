@@ -1,59 +1,28 @@
 ---
-/**
- * Image filekind view — ported from upstream pages/filekinds/img.php.
- *
- * This is the reference pattern all Wave filekind workers mirror:
- *  - Consumes a FileViewData prop
- *  - Preserves PHP markup classes and structure for visual diffing
- *  - Conditionally inlines image or falls back to the download box
- *
- * Gate component — built in Opus, not offloaded.
- */
+/** Image view: upstream img.php. Its info box does not depend on display_info. */
 import { siteConfig } from "../../lib/site.ts";
 import HideableDownloadBox from "./HideableDownloadBox.astro";
-import DownloadBox from "./DownloadBox.astro";
-import { sizeAttrs } from "../../lib/imgSize.ts";
 import type { FileViewData } from "../../lib/fileHelpers.ts";
 
 interface Props {
-  file: FileViewData;
+  file: FileViewData<"img">;
 }
 
-const f = Astro.props.file;
-const maxSizeBytes = siteConfig.display_max_filesize * 1024 * 1024;
-const tooBig = f.rawsize > maxSizeBytes;
-// Phase 3: retina, shadow, browser deferred (always false in Phase 2)
-const hasShadow = f.hasShadow;
-const hasBrowser = f.hasBrowser;
-const isRetina = f.isRetina;
-const shadowStyle = siteConfig.shadow_style_css;
-// No width/height when sharp couldn't measure the file (0×0); see src/lib/imgSize.ts.
-// Shadow/browser images keep their full size; a plain @2x image shows at half.
-const full = sizeAttrs(f.width, f.height);
-const half = sizeAttrs(f.width / 2, f.height / 2);
+const { src, alt, size, frame, box } = Astro.props.file;
+const img = { ...size, src, class: "detailIMG", decoding: "async", "data-behavior": "toggle_img", alt } as const;
+const FRAME_CLASS = {
+  shadow: "detailIMG__wrapper",
+  browser: "detailIMG__wrapper detailIMG__wrapper--browser",
+};
 ---
 
 {
-  tooBig ? (
-    <DownloadBox file={f} />
+  frame === null ? (
+    <img {...img} />
   ) : (
-    <>
-      {
-        hasShadow ? (
-          <div class="detailIMG__wrapper" style={`box-shadow:${shadowStyle};`}>
-            <img {...full} src={f.url} class="detailIMG" decoding="async" data-behavior="toggle_img" alt={f.alt} />
-          </div>
-        ) : hasBrowser ? (
-          <div class="detailIMG__wrapper detailIMG__wrapper--browser" style={`box-shadow:${shadowStyle};`}>
-            <img {...full} src={f.url} class="detailIMG" decoding="async" data-behavior="toggle_img" alt={f.alt} />
-          </div>
-        ) : isRetina ? (
-          <img {...half} src={f.url} class="detailIMG" decoding="async" data-behavior="toggle_img" alt={f.alt} />
-        ) : (
-          <img {...full} src={f.url} class="detailIMG" decoding="async" data-behavior="toggle_img" alt={f.alt} />
-        )
-      }
-      <HideableDownloadBox file={f} />
-    </>
+    <div class={FRAME_CLASS[frame]} style={`box-shadow:${siteConfig.shadow_style_css};`}>
+      <img {...img} />
+    </div>
   )
 }
+<HideableDownloadBox file={box} />

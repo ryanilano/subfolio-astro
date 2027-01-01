@@ -1,0 +1,23 @@
+---
+/**
+ * The items of one feed, as upstream _inline_rss.php and filekinds/rss.php print
+ * them. Used for feed embeds and for a .rss file's own page.
+ */
+import type { RssItem } from "../lib/rssFeed.ts";
+
+interface Props {
+  items: RssItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<ul class="rss">
+  {items.map((item) => (
+    <li class="standard_paragraph item">
+      <h4>{item.title}</h4>
+      <p>{item.description}</p>
+      {item.link && <p><a target="_blank" rel="noopener noreferrer" href={item.link}>Read more</a></p>}
+    </li>
+  ))}
+</ul>

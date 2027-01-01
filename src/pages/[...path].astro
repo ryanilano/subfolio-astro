@@ -1,263 +1,71 @@
 ---
-/**
- * Main route — replaces the Phase-1 /debug dump. Ports
- * Filebrowser_Controller::index() path resolution: each content path resolves
- * to a folder listing or a single-file detail view.
- *
- * getStaticPaths() emits four kinds of route from the loader's folder entries:
- *   - folder    → listing page (Listing.astro)
- *   - file      → filekind detail view (componentForKind)
- *   - single    → .site/.oplx folder rendered as one detail view
- *   - redirect  → .slide folder, meta-refresh to its first child's detail page
- */
-import { resolve } from "node:path";
+/** Every HTML page: folder listings, file detail pages and .slide redirects, as planned in routing.ts. */
 import { getCollection } from "astro:content";
-import Layout from "../layouts/Layout.astro";
+import Detail from "../components/filekinds/Detail.astro";
 import Listing from "../components/listing/Listing.astro";
-import { loadFileKinds } from "../loaders/filekinds.ts";
-import { buildFileViewData, type FileViewData } from "../lib/fileHelpers.ts";
-import { ogImageFor } from "../lib/thumbnailPipeline.ts";
+import Layout from "../layouts/Layout.astro";
+import type { FolderEntry } from "../loaders/schema.ts";
+import { contentDir } from "../lib/cachePaths.ts";
+import { buildDetail } from "../lib/fileHelpers.ts";
 import { resolvePageImage } from "../lib/pageImage.ts";
-import { textRenderer } from "../lib/textRendering.ts";
-import { rssItemsFor, type RssItem } from "../lib/rssFeed.ts";
-import Rss from "../components/filekinds/Rss.astro";
-import {
-  componentForKind,
-  buildBreadcrumb,
-  folderSiblingNav,
-  fileSiblingNav,
-  pageUrl,
-} from "../lib/routing.ts";
-import type { FolderEntry, ChildFile } from "../loaders/schema.ts";
 import { routeKey } from "../lib/routeParam.ts";
+import { childPath, plan, type Page } from "../lib/routing.ts";
+import { ogImageFor } from "../lib/thumbnailPipeline.ts";
 
-// cwd-relative (not import.meta.url) so paths resolve to the project root at
-// build runtime, not into dist/. Mirrors src/content.config.ts.
-const contentRoot = resolve(process.env.SUBFOLIO_CONTENT_DIR ?? "./content/examples");
-const filekindsPath = resolve("./config/filekinds.yml");
-// Text render engine — same validated setting the loader reads (src/lib/textRendering.ts).
-const renderer = textRenderer;
-
-type RouteProps =
-  | { kind: "folder"; entry: FolderEntry }
-  | { kind: "single"; entry: FolderEntry }
-  | { kind: "file"; entry: FolderEntry; file: ChildFile }
-  | { kind: "redirect"; to: string };
+type Props = Page;
 
 export async function getStaticPaths() {
-  const all = await getCollection("folders");
-  const entries = all.map((e) => e.data);
-  // Params are routable keys only (src/lib/routeParam.ts): "%", "#" and "?"
-  // become stand-ins that the subfolio-dist-names integration renames back in
-  // dist/. Each route reads its real entry/file from props, never the param.
-  const key = (p: string) => routeKey(p, import.meta.env.DEV);
-  const paramFor = (p: string) => (p === "." ? undefined : key(p));
-  const routes: { params: { path: string | undefined }; props: RouteProps }[] = [];
-
-  for (const entry of entries) {
-    // .slide folder → redirect to its first (non-hidden) file's detail page,
-    // mirroring PHP: url::redirect(get_link(slide_files[0])). entry.files are
-    // already hidden-filtered and sorted by the loader. If a .slide folder has
-    // no direct files (only subfolders), PHP renders a normal listing — so we
-    // fall through to the folder case below.
-    if (entry.enhancerFolder === "slide" && entry.files.length > 0) {
-      const first = entry.files[0];
-      const target = entry.path === "." ? first.name : `${entry.path}/${first.name}`;
-      routes.push({
-        params: { path: paramFor(entry.path) },
-        props: { kind: "redirect", to: pageUrl(target) },
-      });
-      // NB: do NOT `continue` — the redirect points at the first file's detail
-      // page (mirroring PHP get_link(slide_files[0])), so those detail pages
-      // must still be emitted by the file loop below. Skipping them 404s the
-      // slideshow. The folder *listing* is replaced by the redirect, but the
-      // per-file routes are not.
-      for (const file of entry.files) {
-        if (file.enhancer === "link" || file.enhancer === "pop") continue;
-        const filePath = entry.path === "." ? file.name : `${entry.path}/${file.name}`;
-        routes.push({
-          params: { path: key(filePath) },
-          props: { kind: "file", entry, file },
-        });
-      }
-      continue;
-    }
-
-    // .site/.oplx folder → single detail view (no listing).
-    if (entry.single) {
-      routes.push({
-        params: { path: paramFor(entry.path) },
-        props: { kind: "single", entry },
-      });
-      continue;
-    }
-
-    // Normal folder → listing page.
-    routes.push({
-      params: { path: paramFor(entry.path) },
-      props: { kind: "folder", entry },
-    });
-
-    // Regular files → individual detail pages. .link/.pop are listing anchors
-    // only (no detail page), but .rss files get a real detail view (rss.php).
-    for (const file of entry.files) {
-      if (file.enhancer === "link" || file.enhancer === "pop") continue;
-      const filePath = entry.path === "." ? file.name : `${entry.path}/${file.name}`;
-      routes.push({
-        params: { path: key(filePath) },
-        props: { kind: "file", entry, file },
-      });
-    }
-  }
-
-  return routes;
+  const entries = (await getCollection("folders")).map((entry) => entry.data);
+  // The param is a routing key only (src/lib/routeParam.ts); pages take their real path from props.
+  return plan(entries).map(({ rel, page }) => ({
+    params: { path: rel === "." ? undefined : routeKey(rel, import.meta.env.DEV) },
+    props: page,
+  }));
 }
 
-const props = Astro.props as RouteProps;
-const allEntries = (await getCollection("folders")).map((e) => e.data);
-const kinds = loadFileKinds(filekindsPath);
-
-// "HACK FOR SLIDE" (ports Subfolio::parent_link): map each redirecting .slide
-// folder → its redirect target so breadcrumb crumbs link straight to the first
-// image instead of bouncing through the folder's meta-refresh. Only .slide
-// folders with direct files redirect; listing-only .slide folders are excluded.
-const slideRedirects = new Map<string, string>();
-for (const e of allEntries) {
-  if (e.enhancerFolder === "slide" && e.files.length > 0) {
-    const first = e.files[0];
-    const target = e.path === "." ? first.name : `${e.path}/${first.name}`;
-    slideRedirects.set(e.path, pageUrl(target));
-  }
+/** og:image: the folder sidecar's `image:` if it is usable, else the first image with a thumbnail. */
+async function shareImage({ path, pageImage, files }: FolderEntry): Promise<string | undefined> {
+  const chosen = resolvePageImage(pageImage, path === "." ? "" : path, contentDir());
+  if (chosen?.kind === "url") return chosen.url;
+  const images = files.filter((file) => file.kind === "img").map((file) => childPath(path, file.name));
+  return ogImageFor(chosen ? [chosen.relPath, ...images] : images);
 }
 
-// --- Resolve view data per kind ---------------------------------------------
-let title = "";
-let pageClass = "";
-let breadcrumb: ReturnType<typeof buildBreadcrumb> = [];
-let prevLink: string | null = null;
-let nextLink: string | null = null;
-let isRoot = false;
-
-let fileView: FileViewData | null = null;
-let DetailComponent: ReturnType<typeof componentForKind> | null = null;
-let rssItems: RssItem[] = [];
-
-// Open Graph: ogType per route kind; ogImage from the listing's first thumbnail.
-let ogType: "website" | "article" = "website";
-let ogImage: string | undefined;
-let pageDescription: string | undefined;
-
-if (props.kind === "folder") {
-  breadcrumb = buildBreadcrumb(props.entry.path, slideRedirects);
-  isRoot = props.entry.path === ".";
-  title = props.entry.path === "." ? "" : (props.entry.pageTitle ?? props.entry.displayName);
-  pageDescription = props.entry.pageDescription;
-  const nav = folderSiblingNav(props.entry, allEntries);
-  prevLink = nav.prevLink;
-  nextLink = nav.nextLink;
-  // og:image = first gallery thumbnail (mirrors Gallery.astro's image filter +
-  // pipeline). Prefer a modern sibling if present; fall back to the base url.
-  // Base PNG/JPEG/GIF thumbnail, not the .webp/.avif sibling — OG crawlers
-  // (Facebook, LinkedIn) have inconsistent modern-format support. ogImageFor
-  // also swaps an SVG/WebP custom thumbnail for the generated PNG.
-  const relDir = props.entry.path === "." ? "" : props.entry.path;
-  const imagePaths = props.entry.files
-    .filter((file) => file.kind === "img")
-    .map((file) => (relDir ? `${relDir}/${file.name}` : file.name));
-  // A folder sidecar `image:` wins when it resolves to a real file or a valid
-  // http(s) URL; content files go through ogImageFor like any thumbnail. A bad
-  // value resolves to null and falls back to the first image (never throws).
-  const pageImg = resolvePageImage(props.entry.pageImage, relDir, contentRoot);
-  ogImage =
-    pageImg?.kind === "url"
-      ? pageImg.url
-      : ((pageImg ? await ogImageFor([pageImg.relPath]) : undefined) ?? (await ogImageFor(imagePaths)));
-} else if (props.kind === "single") {
-  breadcrumb = buildBreadcrumb(props.entry.path, slideRedirects);
-  // .site/.oplx folder rendered as a single file-detail view. Synthesize a
-  // ChildFile from the folder so buildFileViewData/componentForKind apply.
-  pageClass = "page--detail";
-  ogType = "article";
-  title = props.entry.displayName;
-  const folderAsFile: ChildFile = {
-    name: props.entry.name,
-    displayName: props.entry.displayName,
-    ext: props.entry.enhancerFolder ?? "",
-    kind: props.entry.enhancerFolder ?? "",
-    icon: props.entry.enhancerFolder ?? "dir",
-    display: props.entry.enhancerFolder === "oplx" ? "OmniPlan File" : "Mini Site",
-    enhancer: null,
+async function head(page: Exclude<Props, { page: "redirect" }>) {
+  if (page.page === "detail") {
+    return { title: page.item.displayName, pageClass: "page--detail", isRoot: false, ogType: "article" as const };
+  }
+  const { entry } = page;
+  const isRoot = entry.path === ".";
+  return {
+    title: isRoot ? "" : (entry.pageTitle ?? entry.displayName),
+    pageClass: "",
+    isRoot,
+    ogType: "website" as const,
+    description: entry.pageDescription,
+    ogImage: await shareImage(entry),
   };
-  fileView = await buildFileViewData(folderAsFile, {
-    contentRoot,
-    folderPath: props.entry.path === "." ? "" : `${props.entry.path}/`,
-    kinds,
-    relPath: props.entry.path,
-    renderer,
-  });
-  DetailComponent = componentForKind(props.entry.enhancerFolder ?? "");
-} else if (props.kind === "file") {
-  // Regular file detail.
-  const relPathForCrumb =
-    props.entry.path === "." ? props.file.name : `${props.entry.path}/${props.file.name}`;
-  breadcrumb = buildBreadcrumb(relPathForCrumb, slideRedirects);
-  pageClass = "page--detail";
-  ogType = "article";
-  title = props.file.displayName;
-  const relPath =
-    props.entry.path === "." ? props.file.name : `${props.entry.path}/${props.file.name}`;
-  fileView = await buildFileViewData(props.file, {
-    contentRoot,
-    folderPath: props.entry.path === "." ? "" : `${props.entry.path}/`,
-    kinds,
-    relPath,
-    renderer,
-  });
-  DetailComponent = componentForKind(props.file.kind);
-  if (props.file.kind === "rss") {
-    rssItems = rssItemsFor(fileView.feedurl, fileView.count);
-  }
-  const nav = fileSiblingNav(props.entry, props.file.name);
-  prevLink = nav.prevLink;
-  nextLink = nav.nextLink;
 }
 
-// .slide redirect target (static build can't issue a server redirect, so we
-// render a meta-refresh page — the Phase-2 stand-in for url::redirect()).
-const redirectTo = props.kind === "redirect" ? props.to : null;
+const page = Astro.props;
 ---
 
 {
-  redirectTo ? (
+  page.page === "redirect" ? (
     <html lang="en">
       <head>
         <meta charset="utf-8" />
-        <meta http-equiv="refresh" content={`0;url=${redirectTo}`} />
-        <link rel="canonical" href={redirectTo} />
+        <meta http-equiv="refresh" content={`0;url=${page.to}`} />
+        <link rel="canonical" href={page.to} />
         <title>Redirecting…</title>
       </head>
       <body>
-        <a href={redirectTo}>Continue</a>
+        <a href={page.to}>Continue</a>
       </body>
     </html>
   ) : (
-    <Layout
-      title={title}
-      pageClass={pageClass}
-      breadcrumb={breadcrumb}
-      isRoot={isRoot}
-      prevLink={prevLink}
-      nextLink={nextLink}
-      ogType={ogType}
-      ogImage={ogImage}
-      description={pageDescription}
-    >
-      {props.kind === "folder" && <Listing entry={props.entry} />}
-      {fileView && fileView.kind === "rss" ? (
-        <Rss file={fileView} items={rssItems} />
-      ) : (
-        DetailComponent && fileView && <DetailComponent file={fileView} />
-      )}
+    <Layout {...page.nav} {...await head(page)}>
+      {page.page === "listing" ? <Listing entry={page.entry} /> : <Detail file={await buildDetail(page.item, page.rel)} />}
     </Layout>
   )
 }

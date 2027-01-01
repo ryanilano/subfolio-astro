@@ -1,143 +1,79 @@
-import { defineConfig } from "astro/config";
-import sitemap from "@astrojs/sitemap";
-import { readdirSync, renameSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, renameSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sitemap from "@astrojs/sitemap";
+import { defineConfig } from "astro/config";
+import { contentDir } from "./src/lib/cachePaths.ts";
 import { ContentTree } from "./src/lib/contentWalk.ts";
-import { fromParam, hasStandIn, withRealNames } from "./src/lib/routeParam.ts";
 import { sweepUnpublishable } from "./src/lib/distSweep.ts";
+import { fromParam, hasStandIn, withRealNames } from "./src/lib/routeParam.ts";
 
-// Deploy knobs (content-free): the archive deploy (archive.ilano.fyi) overrides
-// the site URL and opts out of indexing via env vars; both default to the public
-// demo's behavior when unset.
-const siteUrl = process.env.SUBFOLIO_SITE_URL ?? "https://subfolio-astro.ilano.fyi";
-// Base-path toggle: unset (default "/") keeps Cloudflare + local dev byte-identical.
-// The GitHub Pages workflow is the only caller that sets this, to "/subfolio-astro/"
-// (leading + trailing slash — must stay top-level here, never under `vite:`).
-const basePath = process.env.SUBFOLIO_BASE_PATH ?? "/";
+// Deploy knobs; unset means the public demo. The GitHub Pages workflow sets the base to
+// "/subfolio-astro/", the archive deploy sets its own site and noindex.
+const site = process.env.SUBFOLIO_SITE_URL ?? "https://subfolio-astro.ilano.fyi";
+const base = process.env.SUBFOLIO_BASE_PATH ?? "/";
 const noindex = process.env.SUBFOLIO_NOINDEX === "1";
-const contentDir = process.env.SUBFOLIO_CONTENT_DIR ?? "./content/examples";
 
-/**
- * Folders that carry an `-access` file, "/"-relative. `-access` is captured,
- * not enforced (Phase 4), so these pages are still built; they are just not
- * advertised in the sitemap.
- */
-function accessFolders(root) {
-  const tree = new ContentTree(root);
-  const out = [];
-  const walk = (rel) => {
-    if (!tree.enterDir(rel)) return;
-    if (tree.readMeta(rel ? `${rel}/-access` : "-access") !== null) out.push(rel);
-    for (const e of tree.list(rel)) if (e.isDir) walk(e.relPath);
-  };
-  walk("");
-  return out;
+// Astro turns URLs into NFC, while names written by macOS Finder are NFD: compare in NFC,
+// or a "Café" folder with an -access file slips into the sitemap.
+const asPrefix = (rel) => (rel ? `${rel.normalize("NFC")}/` : "");
+
+/** Prefix of every folder with an -access file: "a/b/", or "" for the content root. */
+function accessPrefixes(tree, rel = "") {
+  if (!tree.enterDir(rel)) return [];
+  const own = tree.readMeta(rel ? `${rel}/-access` : "-access") === null ? [] : [asPrefix(rel)];
+  return [...own, ...tree.list(rel).filter((e) => e.isDir).flatMap((e) => accessPrefixes(tree, e.relPath))];
 }
 
 /**
- * Sitemap policy: a sitemap is a machine-readable listing, so it follows the
- * listing rules. No URL with a "-" or "." segment (-hidden, -thumbnails, dot
- * folders), and nothing at or under a folder with an `-access` file.
+ * The sitemap is a public list, so it follows the listing rules: no "-" or "." name
+ * (-hidden, -thumbnails) anywhere in the path, and nothing at or under a folder with an
+ * -access file. Those pages are still built, because -access isn't enforced.
  */
 function sitemapFilter() {
-  // Compare in NFC: Astro normalizes URLs to NFC, while names written by macOS
-  // Finder are NFD, so a "Café" folder with -access would otherwise slip through.
-  const locked = accessFolders(contentDir).map((l) => l.normalize("NFC"));
-  const baseDir = basePath.endsWith("/") ? basePath : `${basePath}/`;
+  const locked = accessPrefixes(new ContentTree(contentDir()));
+  const root = `/${base}/`.replace(/\/+/g, "/");
   return (page) => {
-    let path = new URL(page).pathname;
-    if (baseDir !== "/" && (path === basePath || path.startsWith(baseDir))) path = path.slice(baseDir.length - 1);
-    const segs = path.split("/").filter(Boolean).map((s) => {
-      try {
-        return fromParam(decodeURIComponent(s));
-      } catch {
-        return s;
-      }
-    });
-    if (segs.some((s) => s.startsWith("-") || s.startsWith("."))) return false;
-    const rel = segs.join("/").normalize("NFC");
-    return !locked.some((l) => l === "" || rel === l || rel.startsWith(`${l}/`));
+    const { pathname } = new URL(withRealNames(page));
+    if (!pathname.startsWith(root)) return false; // can't tell which folder this is, so don't list it
+    const names = pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
+    const prefix = asPrefix(names.join("/"));
+    return !names.some((name) => /^[-.]/.test(name)) && !locked.some((folder) => prefix.startsWith(folder));
   };
 }
 
-/** Sitemap URLs carry route params; map the stand-ins back to the real names. */
-function sitemapSerialize(item) {
-  return { ...item, url: withRealNames(item.url) };
+/** Give every built path with a routeParam stand-in its real "%", "#" or "?" back. */
+function restoreNames(dist) {
+  const paths = readdirSync(dist, { recursive: true }).filter((path) => hasStandIn(basename(path)));
+  // Longest first, so a folder is renamed after what it holds.
+  for (const path of paths.sort((a, b) => b.length - a.length)) {
+    const to = join(dist, dirname(path), fromParam(basename(path)));
+    if (existsSync(to)) throw new Error(`subfolio-dist-names: ${to} already exists`);
+    renameSync(join(dist, path), to);
+  }
 }
 
-/**
- * After the build, rename every dist/ path that carries a routeParam stand-in
- * back to the real filename ("%", "#", "?"), deepest first so parents rename
- * after their children. See src/lib/routeParam.ts.
- */
-function distNames() {
-  return {
-    name: "subfolio-dist-names",
-    hooks: {
-      "astro:build:done": ({ dir, logger }) => {
-        const root = fileURLToPath(dir);
-        const hits = [];
-        const walk = (abs, depth) => {
-          for (const e of readdirSync(abs, { withFileTypes: true })) {
-            const p = join(abs, e.name);
-            if (e.isDirectory()) walk(p, depth + 1);
-            if (hasStandIn(e.name)) hits.push({ abs, name: e.name, depth });
-          }
-        };
-        walk(root, 0);
-        hits.sort((a, b) => b.depth - a.depth);
-        for (const h of hits) {
-          const to = join(h.abs, fromParam(h.name));
-          if (existsSync(to)) throw new Error(`subfolio-dist-names: ${to} already exists`);
-          renameSync(join(h.abs, h.name), to);
-        }
-        if (hits.length) logger.info(`renamed ${hits.length} path(s) with "%", "#" or "?" to their real names`);
-      },
+const distNames = {
+  name: "subfolio-dist-names",
+  hooks: {
+    "astro:build:done": ({ dir, logger }) => {
+      const dist = fileURLToPath(dir);
+      restoreNames(dist);
+      // Astro copies public/ as it is, so a .DS_Store or -access file there is caught here.
+      const removed = sweepUnpublishable(dist);
+      if (removed.length) logger.info(`removed ${removed.length} unpublishable path(s): ${removed.join(", ")}`);
     },
-  };
-}
+  },
+};
 
-/**
- * After the build, remove dot-prefixed and -access files and folders (keeping the
- * root /.well-known/ and /.nojekyll). Astro copies public/ untouched, so this is
- * the one guard for a .gitignore, .DS_Store or -access file dropped under public/. See src/lib/distSweep.ts.
- */
-function distUnpublishable() {
-  return {
-    name: "subfolio-dist-unpublishable",
-    hooks: {
-      "astro:build:done": ({ dir, logger }) => {
-        const removed = sweepUnpublishable(fileURLToPath(dir));
-        if (removed.length) logger.info(`removed ${removed.length} unpublishable path(s): ${removed.join(", ")}`);
-      },
-    },
-  };
-}
+// A noindex build has no sitemap: it would list private URLs.
+const sitemaps = noindex
+  ? []
+  : [sitemap({ filter: sitemapFilter(), serialize: (item) => ({ ...item, url: withRealNames(item.url) }) })];
 
 export default defineConfig({
-  site: siteUrl,
-  base: basePath,
-  output: "static",
-  compressHTML: true,
-  // A noindex build ships no sitemap — don't advertise private URLs in a
-  // machine-readable index.
-  integrations: noindex
-    ? [distNames(), distUnpublishable()]
-    : [sitemap({ filter: sitemapFilter(), serialize: sitemapSerialize }), distNames(), distUnpublishable()],
-
-  image: {
-    service: { entrypoint: "astro/assets/services/sharp" },
-  },
-
-  vite: {
-    css: {
-      transformer: "lightningcss",
-      preprocessorOptions: {
-        scss: {
-          api: "modern-compiler",
-        },
-      },
-    },
-  },
+  site,
+  base,
+  integrations: [...sitemaps, distNames],
+  vite: { css: { transformer: "lightningcss" } },
 });

@@ -1,39 +1,23 @@
 ---
 /**
- * Footer — ported from upstream layouts/footer.inc.php.
- *
- * Phase 2 (static): no auth state. Updated-since links are rendered as spans
- * (no active filter state without server-side cookies). Search box is
- * admin-only; omitted until Phase 4.
+ * Footer, ported from upstream layouts/footer.inc.php. The "updated since" filter needed
+ * a server, so its links are plain text here.
  */
-import { siteConfig } from "../lib/site.ts";
 import { t } from "../lib/i18n.ts";
+import { defaultOptions, siteConfig } from "../lib/site.ts";
 
-interface Props {
-  displayCopyright?: boolean;
-  displayUpdatedSince?: boolean;
-  copyright?: string;
-}
-
-const {
-  displayCopyright = true,
-  displayUpdatedSince = true,
-  copyright: copy = siteConfig.site_copyright || "",
-} = Astro.props;
-
-// Optional credit line (settings.yml `site_footer_credit`). Trusted HTML: it is
-// the site author's own config file, same trust model as text embeds.
-const credit = siteConfig.site_footer_credit || "";
+const { site_copyright, site_footer_credit } = siteConfig;
+const { display_copyright, display_updated_since } = defaultOptions;
 ---
 
 <footer class="footer" id="footer">
-  <div class:list={["footer__copyright", credit && "footer__copyright--credit"]}>
-    {displayCopyright && copy && <span class="copyright__text">{copy}</span>}
-    {credit && <span class="footer__credit" set:html={credit} />}
+  <div class:list={["footer__copyright", site_footer_credit && "footer__copyright--credit"]}>
+    {display_copyright && site_copyright && <span class="copyright__text">{site_copyright}</span>}
+    {site_footer_credit && <span class="footer__credit" set:html={site_footer_credit} />}
   </div>
 
   {
-    displayUpdatedSince && (
+    display_updated_since && (
       <div class="footer__updatedsince">
         <span>{t("updated_since")}</span>
         <span class="faded">{t("last_week")}</span>

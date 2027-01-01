@@ -1,29 +1,31 @@
 /**
- * The Google Analytics tracker body Layout.astro emits with set:html
- * (src/lib/analytics.ts). CI never sets a GA code, so the dist smoke tests
- * cannot see this path.
+ * The Google tag address Layout.astro emits (src/lib/analytics.ts). CI never
+ * sets a GA code, so the dist smoke tests cannot see this path.
  *
  * Run:  node --test tests/unit.analytics.test.mjs   (part of `npm run test`)
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gaTrackerJs } from "../src/lib/analytics.ts";
+import { googleTagSrc } from "../src/lib/analytics.ts";
 
-test("no GA code: no tracker body", () => {
-  assert.equal(gaTrackerJs(""), "");
+test("no GA code: no script", () => {
+  assert.equal(googleTagSrc(""), null);
 });
 
-test("a GA code renders the upstream tracker call with single braces", () => {
-  const js = gaTrackerJs("UA-12345-6");
-  assert.match(js, /_gat\._getTracker\("UA-12345-6"\);/);
-  assert.match(js, /try \{[\s\S]*pageTracker\._trackPageview\(\);[\s\S]*\} catch\(err\) \{\}/);
-  assert.doesNotMatch(js, /\{\{|\}\}|\{google_analytics_code\}/);
+test("a G- ID gives Google's tag script", () => {
+  assert.equal(googleTagSrc("G-TEST123"), "https://www.googletagmanager.com/gtm.js?id=G-TEST123");
 });
 
-test("quotes and </script> in the code cannot break out of the string or the element", () => {
-  const js = gaTrackerJs('UA-1"); alert(1); ("</script><b>');
-  assert.doesNotMatch(js, /<\/script/i);
-  // The argument is one JS string literal that decodes back to the input.
-  const arg = js.match(/_getTracker\((.*)\);/)[1];
-  assert.equal(JSON.parse(arg), 'UA-1"); alert(1); ("</script><b>');
+test("a retired UA- code gives one warning naming G-, and no script", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  assert.equal(googleTagSrc("UA-12345-6"), null);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /"G-"/);
+});
+
+test("quotes and </script> in the code cannot break out of the address", () => {
+  const code = 'G-1"></script><script>alert(1)</script>&x=';
+  const src = googleTagSrc(code);
+  assert.doesNotMatch(src, /["<>&]/);
+  assert.equal(new URL(src).searchParams.get("id"), code);
 });

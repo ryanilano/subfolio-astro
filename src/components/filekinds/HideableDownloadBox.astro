@@ -1,13 +1,10 @@
 ---
-/**
- * Hideable download box — ported from upstream _hideable_download_box.php.
- * Wraps DownloadBox.astro in the #info toggler.
- */
+/** The download box behind the info button: upstream _hideable_download_box.php. */
 import DownloadBox from "./DownloadBox.astro";
 import type { FileViewData } from "../../lib/fileHelpers.ts";
 
 interface Props {
-  file: FileViewData;
+  file: FileViewData<"download">;
 }
 ---
 

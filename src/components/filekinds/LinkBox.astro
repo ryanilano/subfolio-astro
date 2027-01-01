@@ -1,0 +1,22 @@
+---
+/** Something to open, not download: upstream link.php, webloc.php and site.php. */
+import type { FileViewData } from "../../lib/fileHelpers.ts";
+
+interface Props {
+  file: FileViewData<"link">;
+}
+
+const { file } = Astro.props;
+---
+
+<div id="download_box">
+  <a id="clickable-zone" href={file.href} target="_blank">
+    <i class={`icon icon__${file.icon}`}></i>
+    <p id="filename">
+      {file.isNew && <><i class="tag new"></i> &nbsp; </>}
+      {file.name}
+    </p>
+  </a>
+  <dl>
+    {file.rows.map(([label, value]) => <><dt>{label}</dt><dd>{value}</dd> </>)}</dl>
+  {file.button && <><a id="download" href={file.href}>{file.button}</a> </>}</div>

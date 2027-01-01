@@ -1,0 +1,16 @@
+---
+/** The modern-format <source>s of one <picture>, AVIF first: browsers take the first match. */
+import { sizesFor, type Sources } from "../../lib/imageLadder.ts";
+
+interface Props {
+  sources: Sources;
+  /** Rendered width, derived from the stylesheet: a wrong value silently picks the wrong rung. */
+  sizes: string;
+}
+
+const { sources, sizes } = Astro.props;
+---
+
+{(["avif", "webp"] as const).map((format) => sources[format] && (
+  <source type={`image/${format}`} srcset={sources[format]} sizes={sizesFor(sources[format], sizes)} />
+))}

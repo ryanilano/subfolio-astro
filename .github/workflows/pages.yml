@@ -45,6 +45,9 @@ jobs:
       - name: Build (root base, for test assertions only)
         run: npm run build
 
+      - name: Lint
+        run: npm run lint
+
       - name: Test — smoke suite
         run: npm run test
 
@@ -67,7 +70,7 @@ jobs:
         uses: withastro/action@v6
         env:
           # Non-root base for the Pages project path — every internal URL
-          # builder (routing.ts, thumbnailPipeline.ts) and Layout/Header href
+          # builder (routing.ts) and Layout/Header href
           # is base-prefixed via import.meta.env.BASE_URL (see 04-01 plan).
           SUBFOLIO_BASE_PATH: /subfolio-astro/
           # Overrides the Cloudflare default so canonical/OG tags point at the

@@ -1,120 +1,59 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { parseSubfolioYaml, asNumber, asString } from "./yaml.ts";
-import type { Feature, Related } from "./schema.ts";
+import { asNumber, asString, type Yaml } from "./yaml.ts";
 
-/**
- * Enhancer file parsers, per SPEC-conventions §3. Each reads a YAML body and
- * returns a typed payload. Phase 1 resolves the payloads; behaviors needing
- * runtime (.oplx zip build, .pop client JS) are recorded as intent only.
- */
+/** The YAML inside each enhancer file, with the PHP engine's defaults (SPEC-conventions §3). */
 
-function read(contentRoot: string, relPath: string): string {
-  try {
-    return readFileSync(join(contentRoot, relPath), "utf8");
-  } catch {
-    return "";
-  }
+const text = (v: unknown) => asString(v) || undefined;
+
+/** `.link`: without a `url:` the file name is the address. */
+export function parseLink(doc: Yaml, baseName: string) {
+  return {
+    url: text(doc.url) ?? `http://${baseName}`,
+    target: text(doc.target) ?? "_blank",
+    comment: text(doc.comment),
+  };
 }
 
-/** `.link` → Internet Location (SPEC §3.3). url falls back to http://<basename>. */
-export function parseLink(
-  contentRoot: string,
-  relPath: string,
-  fileBaseName: string,
-): { url: string; target: string; comment?: string } {
-  const doc = parseSubfolioYaml(read(contentRoot, relPath));
-  const url = asString(doc.url) || `http://${fileBaseName}`;
-  const target = asString(doc.target) || "_blank";
-  const comment = asString(doc.comment);
-  return comment ? { url, target, comment } : { url, target };
-}
-
-/** `.pop` → Popup Window (SPEC §3.5). Defaults mirror the PHP engine. */
-export function parsePop(
-  contentRoot: string,
-  relPath: string,
-): { url: string; width: number; height: number; name: string; style: string; comment?: string } {
-  const doc = parseSubfolioYaml(read(contentRoot, relPath));
-  const comment = asString(doc.comment);
-  const base = {
-    url: asString(doc.url) || "http://www.subfolio.com",
+export function parsePop(doc: Yaml) {
+  return {
+    url: text(doc.url) ?? "http://www.subfolio.com",
+    name: text(doc.name) ?? "POPUP",
+    style: text(doc.style) ?? "POPSCROLL",
     width: asNumber(doc.width, 800),
     height: asNumber(doc.height, 600),
-    name: asString(doc.name) || "POPUP",
-    style: asString(doc.style) || "POPSCROLL",
+    comment: text(doc.comment),
   };
-  return comment ? { ...base, comment } : base;
 }
 
-/**
- * `.ftr` → Feature card (SPEC §3.2). Resolves the link from link|folder|file
- * and reports which local folder/file it references so the caller can exclude
- * that item from the plain listing (is_feature). Returns the feature plus the
- * referenced local name (or null for external links).
- */
-export function parseFeature(
-  contentRoot: string,
-  relPath: string,
-): { feature: Feature; referencedName: string | null } {
-  const doc = parseSubfolioYaml(read(contentRoot, relPath));
-  const title = asString(doc.title);
-  const image = asString(doc.image);
-  const description = asString(doc.description);
-  const target = asString(doc.target);
-  const width = doc.width !== undefined ? asNumber(doc.width, 0) : undefined;
-  const height = doc.height !== undefined ? asNumber(doc.height, 0) : undefined;
-
-  const link = asString(doc.link);
-  const folder = asString(doc.folder);
-  const file = asString(doc.file);
-
-  let kind: Feature["kind"] = "link";
-  let resolvedLink = "";
-  let referencedName: string | null = null;
-  if (link) {
-    kind = "link";
-    resolvedLink = link;
-  } else if (folder) {
-    kind = "folder";
-    resolvedLink = folder;
-    referencedName = folder;
-  } else if (file) {
-    kind = "file";
-    resolvedLink = file;
-    referencedName = file;
-  }
-
-  const feature: Feature = { kind, link: resolvedLink };
-  if (title) feature.title = title;
-  if (image) feature.image = image;
-  if (description) feature.description = description;
-  if (target) feature.target = target;
-  if (width !== undefined) feature.width = width;
-  if (height !== undefined) feature.height = height;
-
-  return { feature, referencedName };
+/** `.ftr`: `link:` wins over `folder:` over `file:`. `local` is the sibling the card stands in for. */
+export function parseFeature(doc: Yaml) {
+  const external = text(doc.link);
+  const local = external ? undefined : (text(doc.folder) ?? text(doc.file));
+  const size = (v: unknown) => (v === undefined ? undefined : asNumber(v, 0));
+  return {
+    local,
+    link: external ?? local ?? "",
+    title: text(doc.title),
+    description: text(doc.description),
+    target: text(doc.target),
+    image: text(doc.image),
+    width: size(doc.width),
+    height: size(doc.height),
+  };
 }
 
-/**
- * `.cut` → Shortcut / related item (SPEC §3.1). url wins; otherwise `directory`
- * is treated as a path (absolute from site root if it starts with "/", else
- * relative to the current folder). Phase 1 records the resolved path without a
- * FileFolder access check (deferred Phase-4).
- */
-export function parseCut(contentRoot: string, relPath: string, currentFolder: string): Related {
-  const doc = parseSubfolioYaml(read(contentRoot, relPath));
-  const name = asString(doc.name) || "";
-  const url = asString(doc.url);
-  if (url) {
-    return { name, url, isExternal: true };
-  }
-  const dir = asString(doc.directory) || "";
-  let resolved: string;
-  if (dir.startsWith("/")) {
-    resolved = dir;
-  } else {
-    resolved = currentFolder ? `${currentFolder}/${dir}` : dir;
-  }
-  return { name, url: resolved, isExternal: false };
+/** `.cut`: an external `url:`, else a `directory:` from the site root ("/...") or from this folder. */
+export function parseCut(doc: Yaml, folder: string) {
+  const directory = text(doc.directory) ?? "";
+  const path = folder && !directory.startsWith("/") ? `${folder}/${directory}` : directory;
+  return { name: text(doc.name) ?? "", url: text(doc.url) ?? path };
+}
+
+/** `.info`: a comment and alt text for the sibling it is named after. */
+export function parseInfo(doc: Yaml) {
+  return { comment: text(doc.comment), alt: text(doc.alt) };
+}
+
+/** A folder's own `.info`: title, description and preview image of its page. */
+export function parsePageInfo(doc: Yaml) {
+  return { pageTitle: text(doc.title), pageDescription: text(doc.description), pageImage: text(doc.image) };
 }

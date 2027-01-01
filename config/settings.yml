@@ -31,10 +31,10 @@ site_footer_credit: '<span class="footer__sep">&#8226;</span> An Astro port of <
 
 site_meta_description: "Subfolio-Astro is a static site generator for portfolios based on folders and markdown."
 
-### YOUR GOOGLE ANALYTICS CODE
-### Remove "#" to activate
+### YOUR GOOGLE ANALYTICS 4 ID
+### Starts with "G-" (old "UA-" codes no longer work). Remove "#" to activate
 
-# google_analytics_code: "UA-XXXXXX-X"
+# google_analytics_code: "G-XXXXXXXXXX"
 
 ### YOUR ACTIVE THEME / CONTENT LOCATION
 ### Selects which themes/<theme>/options.yml the build reads

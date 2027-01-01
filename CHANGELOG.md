@@ -4,14 +4,26 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- Google Analytics works again: `google_analytics_code` in `config/settings.yml` now takes a Google Analytics 4 ID (`G-...`) and loads Google's current tag instead of the retired `ga.js`. An old `UA-` code adds no script and prints a build warning.
+- An unknown `listing_mode` (a typo) now gives the plain list. Before, it gave a list with a CSS class no theme styles.
+- An image the thumbnail step can't read is now named in the build log, with the reason. Before, it was only counted.
+
 ### Removed
 
+- The cost report command, `npm run ledger`, and its JSON file, `docs/ledger-perf.json`. It was a tool for this repo only; no site used it.
+- The page-transition flag, which no config key could switch on. It left an unused style block on every page and a script no page linked.
+- The Flash view. No browser plays Flash any more, so a `.swf` page now shows the plain download box, like any file type without a view of its own. The file, its icon and its listing row stay as they were.
+- The unused search box code in `public/js/main.js`, with the two libraries only it used (SerializeJSON and fecha). No page of this port has a search box, so nothing on screen changes. Author HTML that relied on `data-search`, `data-behavior="search_field"`, `$.serializeJSON` or `window.fecha` no longer finds them.
 - The top banner linking to the Subfolio-Astro docs ("Docs & source · live Subfolio-Astro demo") is gone from every page, along with its `SUBFOLIO_DEMO_BANNER` switch. The README still links to the docs, and the default footer credit (`site_footer_credit` in `config/settings.yml`) still links to the source.
 
 ### Fixed
 
 - Dot-prefixed and `-access` files and folders under `public/` (a `.gitignore` in a mirrored folder, a `.DS_Store`, a `-access` file) no longer ship: Astro copies `public/` untouched, so the build now removes every such path from `dist/` after it finishes, keeping the root `/.well-known/` and `/.nojekyll`.
 - The ryanilano theme's favicon pointed at `/config/themes/default/images/favicon.ico`, a PHP-engine path the port never serves, so every page asked for a missing file. It now uses `/images/favicon.ico` from `public/`, like the default theme.
+- A damaged HEIC or AVIF whose EXIF block gives a wrong position for its data no longer publishes with its GPS location still inside: the whole EXIF block is now blanked.
+- Replacing an image no longer leaves the old picture's larger thumbnail sizes in the cache, where the page could still offer them.
 
 ## [1.0.0] - 2026-11-28
 

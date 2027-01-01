@@ -1,147 +1,70 @@
 ---
-/**
- * Files and folders listing — ported from upstream pages/listing/files_and_folders.php.
- *
- * Consumes a FolderEntry and renders the list/grid of child files and folders,
- * preserving PHP markup classes and structure for visual diffing.
- *
- * Wave component — port/listing-files-and-folders (C13).
- */
-import { resolve } from "node:path";
-import { defaultOptions, type Options } from "../../lib/site.ts";
+/** The list or grid of a folder's files and folders (upstream pages/listing/files_and_folders.php). */
+import { defaultOptions as options } from "../../lib/site.ts";
 import { t } from "../../lib/i18n.ts";
-import {
-  buildListingItems,
-  type ListingItem,
-  type ListingContext,
-} from "../../lib/listingHelpers.ts";
+import { listingRows } from "../../lib/listingHelpers.ts";
 import type { FolderEntry } from "../../loaders/schema.ts";
 
 interface Props {
-  /** The folder entry whose children are listed. */
   entry: FolderEntry;
-  /** Display options override (merge with defaults). */
-  options?: Partial<Options>;
-  /** Context for resolving filesystem stats and paths. */
-  context?: Partial<ListingContext>;
 }
 
-const { entry, options: opts = {}, context: ctx = {} } = Astro.props;
+const { entry } = Astro.props;
+const rows = listingRows(entry);
+const isGrid = options.listing_mode === "grid";
+const iconSet = isGrid ? options.icon_set_grid : options.icon_set_list;
+const columns = (["size", "date", "kind", "comment"] as const).filter((column) => options[`display_${column}`]);
 
-// Merge props over defaults
-const opt: Options = { ...defaultOptions, ...opts };
-const listingCtx: ListingContext = {
-  // Same env-first resolution as imageMeta.ts. The old default resolved the
-  // bundled fixture regardless of SUBFOLIO_CONTENT_DIR, so live-content builds
-  // stat'd files that were not there and every Size/Date rendered a dash.
-  contentRoot: ctx.contentRoot ?? resolve(process.env.SUBFOLIO_CONTENT_DIR ?? "./content/examples"),
-  folderPath: ctx.folderPath ?? `${entry.path}/`,
-};
-
-// Build listing items (mirrors SubfolioFiles::files_and_folders())
-const items: ListingItem[] = buildListingItems(entry, listingCtx, opt);
-
-const haveFiles = items.length > 0;
-// Mirror upstream is_empty_folder(): file_or_folder_count(TRUE) counts every
-// on-disk entry incl. hidden/.ftr/embeds, so the folder is "empty" only when it
-// physically holds nothing. Featuring items away (or having only embeds/related)
-// must NOT trigger the message — otherwise pages like 03_featuring_content show
-// "No items in this directory." beneath their feature cards.
-const hasEmbeds =
-  entry.embeds.top.length + entry.embeds.middle.length + entry.embeds.bottom.length > 0;
-const isEmptyFolder =
-  entry.files.length === 0 &&
-  entry.folders.length === 0 &&
-  entry.features.length === 0 &&
-  entry.related.length === 0 &&
-  entry.excluded.length === 0 &&
-  !hasEmbeds;
-const isGrid = opt.listing_mode === "grid";
+// Upstream is_empty_folder() counts everything on disk, so a folder with only feature cards,
+// embeds or shortcuts has no rows but is not empty.
+const { files, folders, features, related, excluded, embeds } = entry;
+const isEmpty = [files, folders, features, related, excluded, ...Object.values(embeds)].every((items) => items.length === 0);
 ---
 
-{
-  haveFiles ? (
-    <div class="listing">
-      <div class={`list list--${opt.listing_mode}`} data-behavior="hover_list">
-
-        {/* Header row (hidden in grid mode) */}
-        {opt.display_file_listing_header && !isGrid && (
-          <div class="list__row list__header">
-            {opt.display_name && (
-              <span class="list__cell list__cell--filename"><span>{t("filename")}</span></span>
-            )}
-            {opt.display_size && (
-              <span class="list__cell list__cell--size"><span>{t("size")}</span></span>
-            )}
-            {opt.display_date && (
-              <>
-                <span class="list__cell list__cell--updated"></span>
-                <span class="list__cell list__cell--date"><span>{t("date")}</span></span>
-              </>
-            )}
-            {opt.display_kind && (
-              <span class="list__cell list__cell--kind"><span>{t("kind")}</span></span>
-            )}
-            {opt.display_comment && (
-              <span class="list__cell list__cell--comment">{t("comment")}</span>
-            )}
-          </div>
-        )}
-
-        {/* Item rows */}
-        {items.map((item) => {
-          const iconType = isGrid ? item.iconGrid : item.icon;
-          return (
-            <a
-              class={`list__row list__body${item.empty ? " list__row--empty" : ""} focusable`}
-              target={item.target}
-              href={item.url}
-            >
-              {/* FILENAME */}
-              {opt.display_name && (
-                <span class="list__cell list__cell--filename">
-                  {/* ICON */}
-                  {opt.display_icons ? (
-                    <span class="list__cell--filenameicon">
-                      {item.restricted ? (
-                        <i class={`icon icon__${iconType}_${item.haveAccess ? "shared" : "protected"}`} aria-hidden="true"></i>
-                      ) : (
-                        <i class={`icon icon__${iconType}`} aria-hidden="true"></i>
-                      )}
-                    </span>
-                  ) : (
-                    <span class="list__cell list__cell--no_icon"></span>
-                  )}
-                  <span class="list__cell--filenametext">{item.filename}</span>
+{rows.length > 0 ? (
+  <div class="listing">
+    <div class={`list list--${options.listing_mode}`} data-behavior="hover_list">
+      {options.display_file_listing_header && !isGrid && (
+        <div class="list__row list__header">
+          {options.display_name && (
+            <span class="list__cell list__cell--filename"><span>{t("filename")}</span></span>
+          )}
+          {columns.map((column) => (
+            <>
+              {column === "date" && <span class="list__cell list__cell--updated"></span>}
+              <span class={`list__cell list__cell--${column}`}>
+                {column === "comment" ? t(column) : <span>{t(column)}</span>}
+              </span>
+            </>
+          ))}
+        </div>
+      )}
+      {rows.map((row) => (
+        <a class="list__row list__body focusable" target={row.target} href={row.url}>
+          {options.display_name && (
+            <span class="list__cell list__cell--filename">
+              {options.display_icons ? (
+                <span class="list__cell--filenameicon">
+                  <i class={`icon icon__${iconSet}_${row.icon}`} aria-hidden="true"></i>
                 </span>
+              ) : (
+                <span class="list__cell list__cell--no_icon"></span>
               )}
-
-              {/* OTHER COLUMNS */}
-              {opt.display_size && <span class="list__cell list__cell--size">{item.size}</span>}
-
-              {opt.display_date && (
-                <>
-                  <span class="list__cell list__cell--updated">
-                    {item.isNew ? (
-                      <span class="updated updated--new"></span>
-                    ) : (
-                      <span class={`updated${item.isUpdated ? " updated--new" : ""}`}></span>
-                    )}
-                  </span>
-                  <span class="list__cell list__cell--date">{item.date}</span>
-                </>
+              <span class="list__cell--filenametext">{row.name}</span>
+            </span>
+          )}
+          {columns.map((column) => (
+            <>
+              {column === "date" && (
+                <span class="list__cell list__cell--updated"><span class="updated"></span></span>
               )}
-              {opt.display_kind && <span class="list__cell list__cell--kind">{item.kind}</span>}
-              {opt.display_comment && <span class="list__cell list__cell--comment">{item.comment}</span>}
-            </a>
-          );
-        })}
-
-      </div>
+              <span class={`list__cell list__cell--${column}`}>{row[column]}</span>
+            </>
+          ))}
+        </a>
+      ))}
     </div>
-  ) : (
-    <>
-      {isEmptyFolder && <p>{t("emptyfolder")}</p>}
-    </>
-  )
-}
+  </div>
+) : (
+  isEmpty && <p>{t("emptyfolder")}</p>
+)}

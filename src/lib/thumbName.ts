@@ -1,20 +1,17 @@
 /**
- * File name of an auto thumbnail inside `-thumbnails/`, shared by the generator
- * (scripts/gen-thumbs.mjs) and the URL resolver (src/lib/thumbnailPipeline.ts)
- * so the two always agree.
+ * Where an auto thumbnail lives, shared by its writer (scripts/gen-thumbs.mjs)
+ * and its reader (thumbnailPipeline.ts).
  *
- * Most sources keep their own name and format (`photo.jpg` → `photo.jpg`).
- * SVG and WebP sources get a PNG base thumbnail (`logo.svg` → `logo.svg.png`):
- *  - sharp can rasterize SVG but can't write it, and a raster thumbnail means
- *    the gallery never loads a large vector file just to show a preview;
- *  - the base thumbnail is the `<img>` fallback and the og:image, which stay
- *    PNG/JPEG/GIF everywhere (social crawlers' WebP support is uneven).
- * Both still get the usual `.webp` / `.avif` siblings next to the base.
+ * SVG and WebP sources get a PNG base (`logo.svg` → `logo.svg.png`): sharp can't
+ * write SVG, and the base is also the og:image, which crawlers want as PNG/JPEG/GIF.
  */
-const PNG_BASE = new Set([".svg", ".webp"]);
+import { posix } from "node:path";
 
 export function autoThumbName(name: string): string {
-  const dot = name.lastIndexOf(".");
-  const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
-  return PNG_BASE.has(ext) ? `${name}.png` : name;
+  return /\.(svg|webp)$/i.test(name) ? `${name}.png` : name;
+}
+
+/** Cache path for a "/"-relative image: `a/b.jpg` → `a/-thumbnails/b.jpg`. */
+export function autoThumbPath(relPath: string): string {
+  return posix.join(posix.dirname(relPath), "-thumbnails", autoThumbName(posix.basename(relPath)));
 }

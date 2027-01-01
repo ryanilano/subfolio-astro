@@ -9,6 +9,8 @@
  * Prereq: a fresh build. Run via `npm run test:a11y` (build → this), or:
  *   npm run build && node --test tests/a11y.axe.test.mjs
  *
+ * Also what the header does in a browser (public/js/main.js).
+ *
  * Complements the pure-node palette check in a11y.contrast.test.mjs.
  */
 import { test, before, after } from "node:test";
@@ -121,3 +123,46 @@ for (const route of ROUTES) {
     }
   });
 }
+
+test("left and right arrows open the previous and next item, unless the key belongs to something else", async () => {
+  const page = await context.newPage();
+  try {
+    const slide = (file) => `${baseUrl}/06%20slideshow.slide/slideshow.slide/${file}`;
+    await page.goto(`${slide("example.jpg")}/`);
+    // The script marks the arrow with "hover" at once, before it leaves the page.
+    const ignored = async (what) => assert.equal(await page.locator(".header__navigation .hover").count(), 0, what);
+    await page.evaluate(() => document.querySelector("#content").insertAdjacentHTML("beforeend", "<input><audio controls></audio>"));
+    for (const own of ["#content input", "#content audio"]) {
+      await page.locator(own).last().focus();
+      await page.keyboard.press("ArrowRight");
+      await ignored(`ArrowRight inside ${own} left the page`);
+    }
+    await page.evaluate(() => document.activeElement.blur());
+    // Sent as events: Alt+ArrowRight is also the browser's own "forward".
+    for (const modifier of ["shiftKey", "ctrlKey", "altKey", "metaKey"]) {
+      await page.evaluate((held) => document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39, bubbles: true, [held]: true })), modifier);
+      await ignored(`ArrowRight with ${modifier} left the page`);
+    }
+    // A picture wider than the window, clicked to its full size, scrolls instead.
+    await page.setViewportSize({ width: 400, height: 800 });
+    await page.locator(".detailIMG").click();
+    const scrollLeft = () => page.locator("#content-outer").evaluate((box) => box.scrollLeft);
+    const scrolled = async (key) => {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(300); // time for a scroll of the browser's own, which must not add to ours
+      return scrollLeft();
+    };
+    assert.deepEqual([await scrolled("ArrowRight"), await scrolled("ArrowRight"), await scrolled("ArrowLeft")], [40, 80, 40]);
+    // Chromium would scroll for a real key anyway, Firefox would not. No browser does for a sent event.
+    await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39, bubbles: true })));
+    assert.equal(await scrollLeft(), 80, "the script itself does not scroll the picture");
+    await ignored("an arrow key on a full-size picture left the page");
+    await page.locator(".detailIMG").click();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForURL(/example\.png\/?$/, { timeout: 5000 });
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForURL(/example\.jpg\/?$/, { timeout: 5000 });
+  } finally {
+    await page.close();
+  }
+});

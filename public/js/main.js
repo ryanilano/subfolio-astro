@@ -4371,8 +4371,17 @@ A17.Helpers.keyPress = function() {
     var focused_index = -1;
     var last_focusable = $list.length - 1;
     $(document).on("keydown", function(e) {
-        // no alt, ctrl or cmd keys pressed
-        if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+        // keys typed in a field or used in a player are not ours
+        if (e.target.isContentEditable || $(e.target).is("input, textarea, select, audio, video")) return;
+        // no alt, ctrl, cmd or shift keys pressed
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            // left and right scroll a full-size picture. Firefox doesn't after a click on it,
+            // so it is done here, and the browser's own scroll is off: never both
+            if ((e.keyCode === 37 || e.keyCode === 39) && $("body").hasClass("img__full")) {
+                $("#content-outer")[0].scrollLeft += e.keyCode === 37 ? -40 : 40;
+                e.preventDefault();
+                return;
+            }
             switch (e.keyCode) {
               // user pressed "left" arrow
                 case 37:

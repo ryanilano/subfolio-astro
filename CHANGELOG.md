@@ -24,6 +24,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The ryanilano theme's favicon pointed at `/config/themes/default/images/favicon.ico`, a PHP-engine path the port never serves, so every page asked for a missing file. It now uses `/images/favicon.ico` from `public/`, like the default theme.
 - A damaged HEIC or AVIF whose EXIF block gives a wrong position for its data no longer publishes with its GPS location still inside: the whole EXIF block is now blanked.
 - Replacing an image no longer leaves the old picture's larger thumbnail sizes in the cache, where the page could still offer them.
+- The left and right arrow keys open the previous and next item again. The script looked for `#previous` and `#next`, ids the PHP pages had and this port had left out; the header's arrows carry them now. Keys pressed in a text field, in an audio or video player, or together with Cmd, Ctrl, Alt or Shift keep their own meaning, and that also holds for the up, down and Escape shortcuts. On a picture shown full size, left and right scroll the picture.
 
 ## [1.0.0] - 2026-11-28
 

@@ -76,12 +76,12 @@ const dropdownHtml = [
       display_navigation && !isRoot && (
         <nav aria-label="Pagination" class="header__navigation">
           {prevLink
-            ? <a href={prevLink} class="previous" aria-label="Previous folder"><i class="icon icon__arrow_left" aria-hidden="true">&larr;</i></a>
-            : <span class="previous faded" aria-disabled="true"><i class="icon icon__arrow_left" aria-hidden="true">&larr;</i></span>
+            ? <a href={prevLink} id="previous" class="previous" aria-label="Previous folder"><i class="icon icon__arrow_left" aria-hidden="true">&larr;</i></a>
+            : <span id="previous" class="previous faded" aria-disabled="true"><i class="icon icon__arrow_left" aria-hidden="true">&larr;</i></span>
           }
           {nextLink
-            ? <a href={nextLink} class="next" aria-label="Next folder"><i class="icon icon__arrow_right" aria-hidden="true">&rarr;</i></a>
-            : <span class="next faded" aria-disabled="true"><i class="icon icon__arrow_right" aria-hidden="true">&rarr;</i></span>
+            ? <a href={nextLink} id="next" class="next" aria-label="Next folder"><i class="icon icon__arrow_right" aria-hidden="true">&rarr;</i></a>
+            : <span id="next" class="next faded" aria-disabled="true"><i class="icon icon__arrow_right" aria-hidden="true">&rarr;</i></span>
           }
         </nav>
       )

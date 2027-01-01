@@ -283,3 +283,36 @@ test("gen-oplx: a zip that can't be written stops the build, and the old zip is 
   assert.notEqual(r.status, 0, r.stdout);
   assert.ok(!existsSync(zip), "the old zip would still be published");
 });
+
+test("gen-oplx: a file deleted, renamed or swapped for an older one rebuilds the zip", async (t) => {
+  const root = join(tmp, "oplx-changes");
+  const plan = join(root, "plan.oplx");
+  mkdirSync(plan, { recursive: true });
+  const put = (name, text, date) => {
+    writeFileSync(join(plan, name), text);
+    utimesSync(join(plan, name), new Date(date), new Date(date));
+  };
+  put("Actual.xml", "<x/>", "2026-01-03");
+  put("private.txt", "private", "2026-01-03");
+  put("draft.txt", "draft", "2026-01-03");
+  const build = () => run("gen-oplx.mjs", { SUBFOLIO_CONTENT_DIR: root, SUBFOLIO_OPLX_CACHE: join(tmp, "oplx-changes-cache") });
+  assert.match(build(), /1 created/);
+  assert.match(build(), /1 fresh/, "nothing changed: the cached zip is reused");
+
+  const changes = {
+    deleted: () => rmSync(join(plan, "private.txt")),
+    renamed: () => renameSync(join(plan, "draft.txt"), join(plan, "final.txt")),
+    "swapped for an older file": () => put("Actual.xml", "<z/>", "2026-01-02"),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    await t.test(name, () => {
+      change();
+      assert.match(build(), /1 created/);
+      const zip = readFileSync(join(tmp, "oplx-changes-cache", "plan.oplx.zip"));
+      for (const file of ["Actual.xml", "private.txt", "draft.txt", "final.txt"]) {
+        assert.equal(zip.includes(file), existsSync(join(plan, file)), file);
+      }
+    });
+  }
+  assert.match(build(), /1 fresh/, "the rebuilt zip is reused");
+});

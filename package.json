@@ -20,6 +20,7 @@
     "test:perf": "node --test tests/perf.budget.test.mjs",
     "test:seo": "node --test tests/seo.test.mjs",
     "perf": "npm run build && node scripts/perf-budget.mjs",
+    "lint": "eslint . --max-warnings 0",
     "ledger": "node scripts/ledger.mjs",
     "deploy": "npm run build && wrangler pages deploy ./dist --project-name subfolio-astro",
     "astro": "astro"
@@ -39,11 +40,14 @@
     "@types/node": "^26.0.1",
     "archiver": "^8.0.0",
     "browserslist": "^4.28.4",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
     "lightningcss": "^1.32.0",
     "mini-svg-data-uri": "^1.4.4",
     "sass": "^1.97.3",
     "svgo": "^4.0.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
     "wrangler": "^4.87.0"
   },
   "browserslist": [

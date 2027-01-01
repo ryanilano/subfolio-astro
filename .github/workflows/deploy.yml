@@ -31,6 +31,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # After the build, which writes the .astro/types.d.ts the typed rules read.
+      - name: Lint
+        run: npm run lint
+
       # Gate the deploy on the structural smoke suite + SEO head assertions.
       # Both assert against the dist/ the Build step just produced (no rebuild).
       # A green `astro build` does NOT prove a render (see AGENTS.md) — these

@@ -6,13 +6,14 @@ Astro 6 static port of [Subfolio](https://github.com/ryanilano/subfolio) (PHP) f
 
 ```sh
 npm run build            # gen-* pre-passes + astro check + astro build
+npm run lint             # eslint.config.js (build first); no inline disables, an exception is a line there
 npm run test             # source lints + smoke tests against dist/ (build first)
 npm run test:seo         # head tags against dist/
 npm run test:a11y        # axe + contrast (rebuilds)
 ./dev-content.sh build   # live content from .env.content (README "Content Root")
 ```
 
-CI deploys only when the build and `test`, `test:seo`, `test:a11y:built` pass ([deploy.yml](.github/workflows/deploy.yml)).
+CI deploys only when the build, `lint`, `test`, `test:seo` and `test:a11y:built` pass ([deploy.yml](.github/workflows/deploy.yml)).
 
 ## What the tests can't check
 

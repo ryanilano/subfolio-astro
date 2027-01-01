@@ -15,256 +15,164 @@
  * The JSON it writes is the source of truth for every phase's results block —
  * deltas are read from it, not hand-tallied. Run:  npm run perf
  */
-import {
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-  existsSync,
-} from "node:fs";
-import { resolve, join, relative, extname } from "node:path";
+import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { join, relative, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const DIST = resolve(ROOT, "dist");
+const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 
 // Soft ceilings (bytes). Over-budget logs a WARN line; it never fails the run.
-// These are the Phase-A baseline rounded up — later phases drive the actuals
-// down and we tighten these as wins land.
 const BUDGETS = {
-  htmlPageMax: 20 * 1024, // largest single built HTML page
-  cssTotal: 96 * 1024, // main.css + icons.css combined
-  fontsTotal: 620 * 1024, // every weight × every format under fonts/
-  jsLinkedTotal: 240 * 1024, // main.js (jQuery + A17), linked
+  "html-page-max": 20 * 1024, // largest single built HTML page
+  "css-total": 96 * 1024, // main.css + icons.css combined
+  "fonts-total": 620 * 1024, // every weight × every format under fonts/
+  "js-linked-total": 240 * 1024, // main.js (jQuery + A17), linked
 };
+const IMAGE_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico)$/i;
+const FONT_EXT = /\.(woff2?|ttf|eot|otf)$/i;
 
 const KB = (n) => `${(n / 1024).toFixed(1)} KB`;
+const sum = (items, pick) => items.reduce((total, item) => total + pick(item), 0);
+const bySize = (a, b) => b.bytes - a.bytes;
 
-/** Recursively collect every file under `dir` as absolute paths.
- * Skips dot-entries (e.g. a `.git/` that rode along inside a served content
- * tree, or the perf-budget.json we just wrote): they aren't referenced by any
- * page, so counting them would pollute "largest assets" with non-payload noise. */
-function walk(dir, out = []) {
-  for (const name of readdirSync(dir)) {
-    if (name.startsWith(".")) continue;
+/** Every file under `dir` as { path, bytes }, path relative to dist/. Dot-entries are skipped:
+ * no page refers to them, so they would only add noise to "largest assets". */
+function walk(dir) {
+  return readdirSync(dir).filter((name) => !name.startsWith(".")).flatMap((name) => {
     const full = join(dir, name);
     const st = statSync(full);
-    if (st.isDirectory()) walk(full, out);
-    else out.push(full);
-  }
-  return out;
+    return st.isDirectory() ? walk(full) : [{ path: relative(DIST, full), bytes: st.size }];
+  });
 }
 
-const IMAGE_EXT = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-  ".avif",
-  ".svg",
-  ".ico",
-]);
-const FONT_EXT = new Set([".woff2", ".woff", ".ttf", ".eot", ".otf"]);
-// fonts/*.svg are SVG fonts, not images — classified by directory below.
-
-/**
- * Classify a built HTML page by lightweight markup heuristics. We can't import
- * routing.ts here (it resolves loader entries, not built HTML), so this is a
- * documented best-effort bucket purely for reporting HTML/inline-asset weight
- * per page *type*. Linked assets are shared and reported globally, not per type.
- */
+/** Page type by markup: a guess for the report, since routing.ts can't read built HTML. */
 function classifyPage(html) {
   if (/http-equiv=["']refresh["']/i.test(html)) return "redirect";
-  if (/id=["']gallery["']/.test(html)) return "listing";
-  return "detail";
+  return /id=["']gallery["']/.test(html) ? "listing" : "detail";
 }
 
-/** Sum the byte length of inline <script> (no src) / <style> blocks. */
+/** Bytes inside inline <script> (no src) / <style> blocks. */
 function inlineBytes(html, tag) {
   const re = new RegExp(`<${tag}(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)</${tag}>`, "gi");
-  let total = 0;
-  let m;
-  while ((m = re.exec(html))) total += Buffer.byteLength(m[1], "utf8");
-  return total;
+  return sum([...html.matchAll(re)], (m) => Buffer.byteLength(m[1], "utf8"));
 }
 
-function main() {
-  if (!existsSync(DIST)) {
-    console.error("[perf-budget] dist/ not found — run `npm run build` first.");
-    return; // warn-only: never throw/exit non-zero
-  }
+/** Each css/js file a page names, however it is pulled in, once per page. */
+function linkedPaths(html) {
+  const refs = html.matchAll(/["'(](\/[\w\-./]+\.(?:css|js))(?:\?[^"')]*)?["')]/g);
+  return new Set([...refs].map((m) => m[1].replace(/^\//, "")));
+}
 
-  const files = walk(DIST);
-  const sizeOf = (abs) => statSync(abs).size;
-  const rel = (abs) => relative(DIST, abs);
+function readPage({ path, bytes }) {
+  const html = readFileSync(join(DIST, path), "utf8");
+  return {
+    route: "/" + path.replace(/index\.html$/, "").replace(/\/$/, ""),
+    bytes,
+    type: classifyPage(html),
+    inlineJs: inlineBytes(html, "script"),
+    inlineCss: inlineBytes(html, "style"),
+    links: linkedPaths(html),
+  };
+}
 
-  // --- pages: every built index.html (and any stray .html) -------------------
-  const htmlFiles = files.filter((f) => f.endsWith(".html"));
-  const pageTypes = {}; // type -> { count, htmlBytes, inlineJs, inlineCss }
-  const linkedRefs = new Map(); // dist-relative asset path -> #pages referencing
-  let htmlBytesTotal = 0;
-  let largest = { route: "", bytes: 0 };
+function typeTotals(pages) {
+  const count = pages.length;
+  const htmlBytes = sum(pages, (p) => p.bytes);
+  const inlineJs = sum(pages, (p) => p.inlineJs);
+  const inlineCss = sum(pages, (p) => p.inlineCss);
+  return {
+    count, htmlBytes, inlineJs, inlineCss,
+    htmlBytesAvg: Math.round(htmlBytes / count),
+    inlineJsAvg: Math.round(inlineJs / count),
+    inlineCssAvg: Math.round(inlineCss / count),
+  };
+}
 
-  for (const abs of htmlFiles) {
-    const html = readFileSync(abs, "utf8");
-    const bytes = Buffer.byteLength(html, "utf8");
-    htmlBytesTotal += bytes;
-    const route = "/" + rel(abs).replace(/index\.html$/, "").replace(/\/$/, "");
-    if (bytes > largest.bytes) largest = { route: route || "/", bytes };
+function linkedAssets(pages, files) {
+  const refs = Map.groupBy(pages.flatMap((p) => [...p.links]), (path) => path);
+  return [...refs].map(([path, uses]) => ({
+    path,
+    bytes: files.find((f) => f.path === path)?.bytes ?? 0,
+    type: extname(path).slice(1),
+    referencedByPages: uses.length,
+  })).sort(bySize);
+}
 
-    const type = classifyPage(html);
-    const t = (pageTypes[type] ??= {
-      count: 0,
-      htmlBytes: 0,
-      inlineJs: 0,
-      inlineCss: 0,
-    });
-    t.count++;
-    t.htmlBytes += bytes;
-    t.inlineJs += inlineBytes(html, "script");
-    t.inlineCss += inlineBytes(html, "style");
+function bytesByExt(files) {
+  const groups = Map.groupBy(files, (f) => extname(f.path).slice(1).toLowerCase());
+  return Object.fromEntries([...groups].map(([ext, list]) => [ext, sum(list, (f) => f.bytes)]));
+}
 
-    // Any /css/*.css or /js/*.js reference, however it's pulled in (real <link>,
-    // <script src>, or the JS-injected icons.css). Dedup per page.
-    const seen = new Set();
-    for (const m of html.matchAll(/["'(](\/[\w\-./]+\.(?:css|js))(?:\?[^"')]*)?["')]/g)) {
-      const p = m[1].replace(/^\//, "");
-      if (seen.has(p)) continue;
-      seen.add(p);
-      linkedRefs.set(p, (linkedRefs.get(p) ?? 0) + 1);
-    }
-  }
-
-  const pageCount = htmlFiles.length;
-  for (const t of Object.values(pageTypes)) {
-    t.htmlBytesAvg = Math.round(t.htmlBytes / t.count);
-    t.inlineJsAvg = Math.round(t.inlineJs / t.count);
-    t.inlineCssAvg = Math.round(t.inlineCss / t.count);
-  }
-
-  // --- linked shared assets (CSS/JS the pages pull) --------------------------
-  const linkedAssets = [...linkedRefs.entries()]
-    .map(([p, refs]) => {
-      const abs = join(DIST, p);
-      const bytes = existsSync(abs) ? sizeOf(abs) : 0;
-      return { path: p, bytes, type: extname(p).slice(1), referencedByPages: refs };
-    })
-    .sort((a, b) => b.bytes - a.bytes);
-
-  const cssTotal = linkedAssets
-    .filter((a) => a.type === "css")
-    .reduce((s, a) => s + a.bytes, 0);
-  const jsLinkedTotal = linkedAssets
-    .filter((a) => a.type === "js")
-    .reduce((s, a) => s + a.bytes, 0);
-
-  // --- fonts (by format) -----------------------------------------------------
-  const fontFiles = files.filter(
-    (f) => rel(f).startsWith("fonts/") || FONT_EXT.has(extname(f).toLowerCase()),
-  );
-  const fontByFormat = {};
-  let fontsTotal = 0;
-  for (const abs of fontFiles) {
-    const fmt = extname(abs).slice(1).toLowerCase();
-    const b = sizeOf(abs);
-    fontsTotal += b;
-    fontByFormat[fmt] = (fontByFormat[fmt] ?? 0) + b;
-  }
-
-  // --- images ----------------------------------------------------------------
-  // fonts/*.svg are SVG fonts (counted above), not images — exclude that dir.
-  const imageFiles = files.filter(
-    (f) =>
-      IMAGE_EXT.has(extname(f).toLowerCase()) && !rel(f).startsWith("fonts/"),
-  );
-  const imageByExt = {};
-  let imagesTotal = 0;
-  for (const abs of imageFiles) {
-    const ext = extname(abs).slice(1).toLowerCase();
-    const b = sizeOf(abs);
-    imagesTotal += b;
-    imageByExt[ext] = (imageByExt[ext] ?? 0) + b;
-  }
-
-  // --- largest single assets overall (non-HTML) ------------------------------
-  const largestAssets = files
-    .filter((f) => !f.endsWith(".html"))
-    .map((f) => ({ path: rel(f), bytes: sizeOf(f) }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, 10);
-
-  // --- soft budgets ----------------------------------------------------------
-  const budgets = [
-    { name: "html-page-max", actual: largest.bytes, ceiling: BUDGETS.htmlPageMax },
-    { name: "css-total", actual: cssTotal, ceiling: BUDGETS.cssTotal },
-    { name: "fonts-total", actual: fontsTotal, ceiling: BUDGETS.fontsTotal },
-    { name: "js-linked-total", actual: jsLinkedTotal, ceiling: BUDGETS.jsLinkedTotal },
-  ].map((b) => ({ ...b, status: b.actual > b.ceiling ? "WARN" : "OK" }));
-
-  const report = {
+function buildReport(files) {
+  const pages = files.filter((f) => f.path.endsWith(".html")).map(readPage);
+  const assets = linkedAssets(pages, files);
+  // Everything under fonts/ is a font, SVG fonts included.
+  const fonts = files.filter((f) => f.path.startsWith("fonts/") || FONT_EXT.test(f.path));
+  const images = files.filter((f) => IMAGE_EXT.test(f.path) && !f.path.startsWith("fonts/"));
+  const { route, bytes } = pages.reduce((a, b) => (b.bytes > a.bytes ? b : a), { route: "", bytes: 0 });
+  const htmlBytesTotal = sum(pages, (p) => p.bytes);
+  const fontsTotal = sum(fonts, (f) => f.bytes);
+  const linked = (type) => sum(assets.filter((a) => a.type === type), (a) => a.bytes);
+  const actual = {
+    "html-page-max": bytes, "css-total": linked("css"), "fonts-total": fontsTotal, "js-linked-total": linked("js"),
+  };
+  const byType = Map.groupBy(pages, (p) => p.type);
+  return {
     generatedAt: new Date().toISOString(),
     distDir: "dist",
     pages: {
-      count: pageCount,
+      count: pages.length,
       htmlBytesTotal,
-      htmlBytesAvg: Math.round(htmlBytesTotal / pageCount),
-      largest,
-      byType: pageTypes,
+      htmlBytesAvg: Math.round(htmlBytesTotal / pages.length),
+      largest: { route, bytes },
+      byType: Object.fromEntries([...byType].map(([type, list]) => [type, typeTotals(list)])),
     },
-    linkedAssets,
-    fonts: { totalBytes: fontsTotal, byFormat: fontByFormat, count: fontFiles.length },
-    images: { totalBytes: imagesTotal, byExt: imageByExt, count: imageFiles.length },
-    largestAssets,
-    budgets,
+    linkedAssets: assets,
+    fonts: { totalBytes: fontsTotal, byFormat: bytesByExt(fonts), count: fonts.length },
+    images: { totalBytes: sum(images, (f) => f.bytes), byExt: bytesByExt(images), count: images.length },
+    largestAssets: files.filter((f) => !f.path.endsWith(".html")).sort(bySize).slice(0, 10),
+    budgets: Object.entries(BUDGETS).map(([name, ceiling]) => (
+      { name, actual: actual[name], ceiling, status: actual[name] > ceiling ? "WARN" : "OK" }
+    )),
   };
+}
 
-  writeFileSync(join(DIST, "perf-budget.json"), JSON.stringify(report, null, 2));
+function printBytes(title, byExt, total) {
+  console.log(`\n${title}`);
+  const rows = [...Object.entries(byExt).sort((a, b) => b[1] - a[1]), ["total", total]];
+  for (const [ext, bytes] of rows) console.log(`  ${ext.padEnd(6)} ${KB(bytes).padStart(10)}`);
+}
 
-  // --- print -----------------------------------------------------------------
+function print({ pages, linkedAssets: assets, fonts, images, largestAssets, budgets }) {
+  const { count, htmlBytesTotal, htmlBytesAvg, largest, byType } = pages;
   console.log("\n=== Perf budget (dist/) ===");
   console.log(
-    `pages: ${pageCount}  ·  HTML total ${KB(htmlBytesTotal)}  ·  avg ${KB(report.pages.htmlBytesAvg)}  ·  largest ${largest.route} ${KB(largest.bytes)}`,
+    `pages: ${count}  ·  HTML total ${KB(htmlBytesTotal)}  ·  avg ${KB(htmlBytesAvg)}  ·  largest ${largest.route} ${KB(largest.bytes)}`,
   );
-
   console.log("\nPage types (HTML + inline, per-page avg):");
-  for (const [type, t] of Object.entries(pageTypes)) {
+  for (const [type, t] of Object.entries(byType)) {
     console.log(
       `  ${type.padEnd(9)} ×${String(t.count).padStart(2)}  html ${KB(t.htmlBytesAvg).padStart(9)}  inline-js ${KB(t.inlineJsAvg).padStart(9)}  inline-css ${KB(t.inlineCssAvg).padStart(9)}`,
     );
   }
-
   console.log("\nLinked shared assets:");
-  for (const a of linkedAssets) {
-    console.log(
-      `  ${a.path.padEnd(20)} ${KB(a.bytes).padStart(10)}  (×${a.referencedByPages} pages)`,
-    );
-  }
-
-  console.log("\nFonts by format:");
-  for (const [fmt, b] of Object.entries(fontByFormat).sort((a, c) => c[1] - a[1])) {
-    console.log(`  ${fmt.padEnd(6)} ${KB(b).padStart(10)}`);
-  }
-  console.log(`  ${"total".padEnd(6)} ${KB(fontsTotal).padStart(10)}`);
-
-  console.log("\nImages by ext:");
-  for (const [ext, b] of Object.entries(imageByExt).sort((a, c) => c[1] - a[1])) {
-    console.log(`  ${ext.padEnd(6)} ${KB(b).padStart(10)}`);
-  }
-  console.log(`  ${"total".padEnd(6)} ${KB(imagesTotal).padStart(10)}`);
-
+  for (const a of assets) console.log(`  ${a.path.padEnd(20)} ${KB(a.bytes).padStart(10)}  (×${a.referencedByPages} pages)`);
+  printBytes("Fonts by format:", fonts.byFormat, fonts.totalBytes);
+  printBytes("Images by ext:", images.byExt, images.totalBytes);
   console.log("\nLargest assets:");
   for (const a of largestAssets) console.log(`  ${KB(a.bytes).padStart(10)}  ${a.path}`);
-
   console.log("\nBudgets (warn-only):");
   for (const b of budgets) {
     const tag = b.status === "WARN" ? "WARN" : "ok  ";
-    console.log(
-      `  [${tag}] ${b.name.padEnd(16)} ${KB(b.actual).padStart(10)} / ${KB(b.ceiling)}`,
-    );
+    console.log(`  [${tag}] ${b.name.padEnd(16)} ${KB(b.actual).padStart(10)} / ${KB(b.ceiling)}`);
   }
-
-  console.log(`\nWrote dist/perf-budget.json`);
 }
 
-main();
+if (existsSync(DIST)) {
+  const report = buildReport(walk(DIST));
+  writeFileSync(join(DIST, "perf-budget.json"), JSON.stringify(report, null, 2));
+  print(report);
+  console.log(`\nWrote dist/perf-budget.json`);
+} else {
+  console.error("[perf-budget] dist/ not found — run `npm run build` first.");
+}

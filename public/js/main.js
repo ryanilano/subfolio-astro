@@ -4390,10 +4390,11 @@ A17.Helpers.keyPress = function() {
         if (e.target.isContentEditable || $(e.target).is("input, textarea, select, audio, video")) return;
         // no alt, ctrl, cmd or shift keys pressed
         if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-            // left and right scroll a full-size picture. Firefox doesn't after a click on it,
-            // so it is done here, and the browser's own scroll is off: never both
-            if ((e.keyCode === 37 || e.keyCode === 39) && $("body").hasClass("img__full")) {
-                $("#content-outer")[0].scrollLeft += e.keyCode === 37 ? -40 : 40;
+            // left and right scroll a full-size picture that is wider than its box. Firefox doesn't
+            // after a click on it, so it is done here, and the browser's own scroll is off: never both
+            var box = $("#content-outer")[0];
+            if ((e.keyCode === 37 || e.keyCode === 39) && $("body").hasClass("img__full") && box.scrollWidth > box.clientWidth) {
+                box.scrollLeft += e.keyCode === 37 ? -40 : 40;
                 e.preventDefault();
                 return;
             }

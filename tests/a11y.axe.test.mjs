@@ -159,6 +159,10 @@ test("left and right arrows open the previous and next item, unless the key belo
     assert.equal(await scrollLeft(), 80, "the script itself does not scroll the picture");
     await ignored("an arrow key on a full-size picture left the page");
     await page.locator(".detailIMG").click();
+    // At full size in a window wide enough for it there is nothing to scroll: the keys keep their job.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator(".detailIMG").click();
+    assert.ok(await page.locator("body.img__full").count(), "the picture is not at full size");
     await page.keyboard.press("ArrowRight");
     await page.waitForURL(/example\.png\/?$/, { timeout: 5000 });
     await page.keyboard.press("ArrowLeft");

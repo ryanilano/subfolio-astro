@@ -5,7 +5,7 @@
  *   /<path>            HTML listing and detail pages
  *   /directory/<path>  raw file bytes
  */
-import { displayName } from "../loaders/conventions.ts";
+import { displayName, fileHasPage } from "../loaders/conventions.ts";
 import type { FolderEntry, ChildFile } from "../loaders/schema.ts";
 
 export interface Crumb {
@@ -47,6 +47,11 @@ export function assetUrl(relPath: string): string {
   return `${base}directory/${encodePath(relPath)}`;
 }
 
+/** URL of a theme option's file in public/, plus `query`. A full web address goes out as written. */
+export function themeUrl(value: string, query = ""): string {
+  return /^(https?:)?\/\//i.test(value) ? value : `${base}${value.replace(/^\//, "")}${query}`;
+}
+
 /**
  * URL of the page for a content path.
  *
@@ -72,7 +77,7 @@ function linkSiblings(paths: string[]): [string, SiblingNav][] {
   return paths.map((path, i) => [path, { prevLink: link(paths[i - 1]), nextLink: link(paths[i + 1]) }]);
 }
 
-/** One crumb per path segment. A redirecting .slide folder links to its first file, not to the redirect. */
+/** One crumb per path segment. A redirecting .slide folder links to where it opens, not to the redirect. */
 function breadcrumb(path: string, slides: Map<string, string>): Crumb[] {
   if (path === ".") return [];
   const segments = path.split("/");
@@ -84,12 +89,7 @@ function breadcrumb(path: string, slides: Map<string, string>): Crumb[] {
 
 /** Every HTML page of the site, by content path. */
 export function plan(entries: FolderEntry[]): { rel: string; page: Page }[] {
-  // A .slide folder opens on its first file; with only subfolders it is a normal listing.
-  const slides = new Map(
-    entries.flatMap(({ path, enhancerFolder, files: [first] }) =>
-      enhancerFolder === "slide" && first ? [[path, childPath(path, first.name)]] : [],
-    ),
-  );
+  const slides = new Map(entries.flatMap(({ path, slideTarget }) => (slideTarget === null ? [] : [[path, slideTarget]])));
   // .rss files have a page but no place in the previous/next order.
   const siblings = new Map(
     entries.flatMap(({ path, folders, files }) => [
@@ -106,11 +106,11 @@ export function plan(entries: FolderEntry[]): { rel: string; page: Page }[] {
       // These pages never had previous/next links.
       return [{ rel: path, page: { page: "detail", rel: path, item, nav: { ...nav(path), ...NO_SIBLINGS } } }];
     }
-    const slide = slides.get(path);
     const folderPage: Page =
-      slide === undefined ? { page: "listing", entry, nav: nav(path) } : { page: "redirect", to: pageUrl(slide) };
-    // .link and .pop files are anchors in the listing only.
-    const files = entry.files.filter((file) => file.enhancer !== "link" && file.enhancer !== "pop");
+      entry.slideTarget === null
+        ? { page: "listing", entry, nav: nav(path) }
+        : { page: "redirect", to: pageUrl(entry.slideTarget) };
+    const files = entry.files.filter((file) => fileHasPage(file.name));
     return [
       { rel: path, page: folderPage },
       ...files.map((item) => {

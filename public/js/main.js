@@ -4231,15 +4231,30 @@ A17.Behaviors.switch_header = function($homeSwitch) {
     var klass_hide = "header__hide";
     var collapse_header_label = "collapse header";
     var expand_header_label = "expand header";
+    function _hide() {
+        $body.addClass(klass_hide);
+        // not data-height: that is an image logo's height, and a text logo is lower
+        $header.css("margin-top", -$header.outerHeight());
+        $homeSwitch.attr("aria-expanded", "false");
+    }
+    $homeSwitch.attr("aria-expanded", "true");
+    // PHP read this cookie while it made the page; a static page can only do it here.
+    // Without the theme's slide: reading offsetHeight applies the margin while that is off.
+    if (document.cookie.split("; ").indexOf("header=" + klass_hide) !== -1) {
+        $header.css("transition", "none");
+        _hide();
+        $header[0].offsetHeight;
+        $header.css("transition", "");
+    }
     $homeSwitch.click(function(e) {
         e.preventDefault();
         if ($body.hasClass(klass_hide)) {
             $body.removeClass(klass_hide);
             $header.css("margin-top", "");
+            $homeSwitch.attr("aria-expanded", "true");
             A17.Util.create_cookie("header", "header__show");
         } else {
-            $body.addClass(klass_hide);
-            $header.css("margin-top", "-" + $header.data("height"));
+            _hide();
             A17.Util.create_cookie("header", klass_hide);
         }
     });
@@ -4371,8 +4386,18 @@ A17.Helpers.keyPress = function() {
     var focused_index = -1;
     var last_focusable = $list.length - 1;
     $(document).on("keydown", function(e) {
-        // no alt, ctrl or cmd keys pressed
-        if (!e.altKey && !e.ctrlKey && !e.metaKey) {
+        // keys typed in a field or used in a player are not ours
+        if (e.target.isContentEditable || $(e.target).is("input, textarea, select, audio, video")) return;
+        // no alt, ctrl, cmd or shift keys pressed
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            // left and right scroll a full-size picture that is wider than its box. Firefox doesn't
+            // after a click on it, so it is done here, and the browser's own scroll is off: never both
+            var box = $("#content-outer")[0];
+            if ((e.keyCode === 37 || e.keyCode === 39) && $("body").hasClass("img__full") && box.scrollWidth > box.clientWidth) {
+                box.scrollLeft += e.keyCode === 37 ? -40 : 40;
+                e.preventDefault();
+                return;
+            }
             switch (e.keyCode) {
               // user pressed "left" arrow
                 case 37:

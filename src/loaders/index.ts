@@ -6,6 +6,7 @@ import {
   displayName,
   extOf,
   fileEnhancerOf,
+  fileHasPage,
   folderEnhancerOf,
   isHidden,
   isThumbnailDir,
@@ -86,6 +87,7 @@ async function readFolder(relDir: string, children: TreeEntry[], { tree, kinds }
     name,
     displayName: displayName(name),
     enhancerFolder: folderEnhancerOf(name),
+    slideTarget: slideTarget(name, children),
     // Featured folders have their own entry, so they leave; featured files only get a page from here.
     folders: listed
       .filter((c) => c.isDir && !excluded.includes(c.name))
@@ -93,7 +95,7 @@ async function readFolder(relDir: string, children: TreeEntry[], { tree, kinds }
     files: listed.filter((c) => !c.isDir).map((c) => ({ ...childFile(c, kinds), ...infos.get(c.name) })),
     embeds: collectEmbeds(withRole("embed"), { contentRoot: tree.root, kinds }),
     features: await Promise.all(
-      features.map(async (f) => ({ ...f, ...(f.image && (await imageSize(join(tree.root, relDir, f.image)))) })),
+      features.map(async (f) => ({ ...f, ...(f.image && (await imageSize(join(relDir, f.image), tree))) })),
     ),
     related: withRole("shortcut").map((c) => parseCut(readYaml(c.absPath), relDir)),
     access: access === null ? null : accessRules.parse(parseSubfolioYaml(access)),
@@ -102,9 +104,14 @@ async function readFolder(relDir: string, children: TreeEntry[], { tree, kinds }
   });
 }
 
+/** Where a .slide folder opens, for its listing row, its redirect and its breadcrumb. */
+function slideTarget(name: string, children: TreeEntry[]): string | null {
+  if (folderEnhancerOf(name) !== "slide") return null;
+  return children.find((c) => roleOf(c) === "listed" && !c.isDir && fileHasPage(c.name))?.relPath ?? null;
+}
+
 function childFolder({ name, relPath }: TreeEntry, tree: ContentTree): ChildFolder {
-  const first = folderEnhancerOf(name) === "slide" ? tree.list(relPath).find((c) => !isHidden(c.name)) : undefined;
-  return { name, displayName: displayName(name), path: relPath, slideTarget: first?.relPath ?? null };
+  return { name, displayName: displayName(name), path: relPath, slideTarget: slideTarget(name, tree.list(relPath)) };
 }
 
 function childFile({ name, absPath }: TreeEntry, kinds: FileKind[]): ChildFile {
@@ -122,8 +129,10 @@ function childFile({ name, absPath }: TreeEntry, kinds: FileKind[]): ChildFile {
   }
 }
 
-/** An image that can't be read has no size; the card then uses the one in the .ftr. */
-async function imageSize(absPath: string) {
+/** An image that can't be read, or lies outside the content folder, has no size; the card then uses the one in the .ftr. */
+async function imageSize(relPath: string, tree: ContentTree) {
+  const absPath = tree.resolveFile(relPath);
+  if (absPath === null) return {};
   try {
     const { width, height } = await sharp(absPath).metadata();
     return { imageWidth: width, imageHeight: height };

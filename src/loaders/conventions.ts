@@ -37,6 +37,12 @@ export function folderEnhancerOf(name: string): (typeof FOLDER_ENHANCERS)[number
   return FOLDER_ENHANCERS.find((e) => e === extOf(name)) ?? null;
 }
 
+/** .link and .pop files are anchors in the listing only. */
+export function fileHasPage(name: string): boolean {
+  const enhancer = fileEnhancerOf(name);
+  return enhancer !== "link" && enhancer !== "pop";
+}
+
 /** The name without its position prefix, and without its extension when that is an enhancer. */
 export function displayName(name: string): string {
   const bare = name.replace(/^-[tmb]-/, "");

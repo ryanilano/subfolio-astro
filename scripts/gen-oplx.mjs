@@ -9,7 +9,7 @@
  * it does in the route, and so does a zip that can't be written.
  */
 import { ZipArchive } from "archiver";
-import { createWriteStream, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { publishedBytes, STRIP_VERSION } from "../src/lib/stripMetadata.ts";
@@ -30,7 +30,7 @@ const tree = new ContentTree(contentRoot);
  */
 const stripTag = `strip-v${STRIP_VERSION}:${imageStripMode ?? "none"}:walk-v1`;
 
-/** Where a zip's stripTag is kept: a dot file beside it, never served. */
+/** Where a zip's buildRecord() is kept: a dot file beside it, never served. */
 const recordOf = (zip) => join(dirname(zip), `.${basename(zip)}.strip`);
 
 /** Every .oplx folder below relDir, not looking inside one. */
@@ -49,13 +49,19 @@ function contentsOf(relDir) {
   });
 }
 
-/** Newer than every file in it, and built with the current strip mode. */
-function isFresh(zip, entries) {
+/** What a zip is built from: the strip mode, and each file's path, time and size. */
+function buildRecord(entries) {
+  // A folder's own time is left out: it also changes for files that are never published.
+  const files = entries.map(({ relPath, isDir, stat }) => (isDir ? [relPath] : [relPath, stat.mtimeMs, stat.size]));
+  return JSON.stringify([stripTag, files]);
+}
+
+/** Built from these same files, with the current strip mode. */
+function isFresh(zip, record) {
   try {
-    const made = statSync(zip).mtimeMs;
-    return readFileSync(recordOf(zip), "utf8") === stripTag && entries.every((e) => e.isDir || e.stat.mtimeMs < made);
+    return existsSync(zip) && readFileSync(recordOf(zip), "utf8") === record;
   } catch {
-    return false; // no zip or no record yet
+    return false; // no record yet
   }
 }
 
@@ -64,7 +70,8 @@ async function zipFolder(folder) {
   const zip = join(zipRoot, `${folder}.zip`);
   try {
     const entries = contentsOf(folder);
-    if (isFresh(zip, entries)) return "fresh";
+    const record = buildRecord(entries);
+    if (isFresh(zip, record)) return "fresh";
 
     const archive = new ZipArchive({ zlib: { level: 9 } });
     for (const { relPath, absPath, isDir, stat } of entries) {
@@ -76,7 +83,7 @@ async function zipFolder(folder) {
     mkdirSync(dirname(zip), { recursive: true });
     rmSync(recordOf(zip), { force: true }); // written again only once the zip is whole
     await Promise.all([pipeline(archive, createWriteStream(zip)), archive.finalize()]);
-    writeFileSync(recordOf(zip), stripTag);
+    writeFileSync(recordOf(zip), record);
     return "created";
   } catch (err) {
     // Not lenient: this folder could leak a location, and so could its old zip.

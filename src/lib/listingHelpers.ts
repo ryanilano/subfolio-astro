@@ -62,7 +62,6 @@ function folderRow(folder: ChildFolder, tree: ContentTree): Row {
     .reduce((total, path) => total + bytesOf(join(contentDir(), path)), 0);
   return {
     name: label(folder.displayName),
-    // A slide show opens at its first child; slideTarget is already a root-relative path.
     url: pageUrl(folder.slideTarget ?? folder.path),
     target: "",
     icon: "dir",

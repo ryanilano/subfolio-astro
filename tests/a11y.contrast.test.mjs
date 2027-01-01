@@ -68,6 +68,19 @@ const TEXT_KEYS = {
   text_dimmed: 3.0,
 };
 
+/**
+ * The collapse-header link is only a small bar: its greys come from the theme, not
+ * from a palette. 3:1 is the floor for the parts of a control (WCAG 1.4.11).
+ */
+const themeCss = (file) => readFileSync(new URL(`../config/themes/default/css/${file}`, import.meta.url), "utf8");
+const linkCss = themeCss("modules/_header.scss").match(/a\.collapseheader__link \{.*?\n  \}/s)[0];
+const handleGreys = [...linkCss.matchAll(/(?:background|outline-color):\s*(\$[\w-]+)/g)].map(([, name]) => [
+  name,
+  themeCss("_colors.scss").split(`${name}:`)[1].split(";")[0],
+]);
+
+test("the collapse handle has a resting, a focus and a hover grey", () => assert.equal(handleGreys.length, 3));
+
 for (const paletteName of ["default", "dark"]) {
   const palette = parseYaml(readFileSync(palettePath(paletteName), "utf8")) ?? {};
   const back = palette.back;
@@ -85,6 +98,12 @@ for (const paletteName of ["default", "dark"]) {
         `${key} (${palette[key]}) on back (${back}) = ${ratio.toFixed(2)}:1, ` +
           `needs ${minRatio}:1`,
       );
+    });
+  }
+
+  for (const [name, grey] of handleGreys) {
+    test(`palette "${paletteName}": the collapse handle's ${name} on back meets 3:1`, () => {
+      assert.ok(contrast(grey, back) >= 3, `${grey} on ${back} = ${contrast(grey, back).toFixed(2)}:1`);
     });
   }
 }

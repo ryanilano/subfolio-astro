@@ -8,6 +8,7 @@ import { extname } from "node:path";
 import { googleTag } from "../lib/analytics.ts";
 import { loadColorPalette } from "../lib/colors.ts";
 import { withRealNames } from "../lib/routeParam.ts";
+import { themeUrl } from "../lib/routing.ts";
 import { activeTheme, siteConfig } from "../lib/site.ts";
 import Footer from "./Footer.astro";
 import Header from "./Header.astro";
@@ -48,7 +49,7 @@ const FAVICON_MIME: Record<string, string> = {
 };
 const faviconExt = extname(site_favicon_url.replace(/\?.*/, "")).toLowerCase();
 const favicon = {
-  href: `${base}${site_favicon_url.replace(/^\//, "")}?v=2`,
+  href: themeUrl(site_favicon_url, "?v=2"),
   type: FAVICON_MIME[faviconExt] ?? "image/vnd.microsoft.icon",
 };
 
@@ -247,7 +248,7 @@ const colorCss = `
   )}
 
   <link rel="preload" href={`${base}fonts/Inter-Variable-latin.woff2`} as="font" type="font/woff2" crossorigin />
-  <link href={`${base}css/main.css?v=2`} type="text/css" rel="stylesheet" />
+  <link href={`${base}css/main.css?v=3`} type="text/css" rel="stylesheet" />
   <script is:inline>
     var A17 = window.A17 || {};
     A17.svgSupport = document.implementation.hasFeature("http://www.w3.org/TR/SVG11/feature#BasicStructure", "1.1");
@@ -296,6 +297,6 @@ const colorCss = `
 
   {/* Google Analytics is in <head>; this comment keeps the built page's spacing as it was. */}
 
-  <script src={`${base}js/main.js?v=2`} defer is:inline></script>
+  <script src={`${base}js/main.js?v=3`} defer is:inline></script>
 </body>
 </html>

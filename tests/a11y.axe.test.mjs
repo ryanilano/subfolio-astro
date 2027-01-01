@@ -22,6 +22,7 @@ import { join, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
+import { defaultOptions } from "../src/lib/site.ts";
 
 const DIST = resolve(fileURLToPath(new URL("../dist", import.meta.url)));
 
@@ -162,6 +163,51 @@ test("left and right arrows open the previous and next item, unless the key belo
     await page.waitForURL(/example\.png\/?$/, { timeout: 5000 });
     await page.keyboard.press("ArrowLeft");
     await page.waitForURL(/example\.jpg\/?$/, { timeout: 5000 });
+  } finally {
+    await page.close();
+  }
+});
+
+test("the collapse link hides the logo, by mouse and by keyboard, and a reload keeps it hidden", async () => {
+  const page = await context.newPage();
+  try {
+    await page.goto(`${baseUrl}/`);
+    const link = page.getByRole("link", { name: "Collapse Header" });
+    if (!defaultOptions.display_collapse_header || !defaultOptions.display_header) {
+      assert.equal(await link.count(), 0, "the theme turns the link off");
+      return;
+    }
+    const logoShows = () => page.locator("#logo").evaluate((logo) => logo.getBoundingClientRect().bottom > 0);
+    // The theme slides the logo away, so wait for the end of that.
+    const slideEnds = () => page.locator(".header__logo").evaluate((logo) => Promise.all(logo.getAnimations().map((a) => a.finished)));
+    const expanded = () => link.getAttribute("aria-expanded");
+    const logoTakesFocus = () => page.locator("#logo a").evaluate((logo) => { logo.focus(); return document.activeElement === logo; });
+    assert.equal(await expanded(), "true");
+    await link.click();
+    await slideEnds();
+    assert.equal(await logoShows(), false, "a click left the logo in view");
+    assert.equal(await logoTakesFocus(), false, "the hidden logo takes the focus");
+    assert.equal(await expanded(), "false");
+    await page.reload();
+    assert.equal(await logoShows(), false, "a reload brought the logo back");
+    assert.equal(await logoTakesFocus(), false, "the hidden logo takes the focus after a reload");
+    assert.equal(await expanded(), "false", "after a reload");
+    await page.keyboard.press("Tab"); // a key press first, so that the focus shows its ring
+    await link.focus();
+    assert.notEqual(await link.evaluate((a) => getComputedStyle(a).outlineColor), "rgba(0, 0, 0, 0)", "the focus ring is transparent");
+    await page.keyboard.press("Enter");
+    await slideEnds();
+    assert.equal(await logoShows(), true, "Enter did not bring the logo back");
+    assert.equal(await logoTakesFocus(), true, "the logo no longer takes the focus");
+    assert.equal(await expanded(), "true");
+
+    // A text logo makes a lower row than an image: the breadcrumb must not go up past the top.
+    await page.locator("#logo a").evaluate((logo) => { logo.textContent = "Subfolio"; });
+    await link.click();
+    await slideEnds();
+    const top = (selector) => page.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
+    const gap = (await top(".header__breadcrumb")) - (await top(".header"));
+    assert.ok(Math.abs(gap) < 1, `the breadcrumb is ${gap}px from the top`); // jQuery rounds the height
   } finally {
     await page.close();
   }

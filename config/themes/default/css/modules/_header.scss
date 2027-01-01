@@ -65,6 +65,12 @@ $top_spacing: 25px;
   transition: 0.3s cubic-bezier(0.6, 0.69, 0.14, 1) margin-top;
 }
 
+/* Collapsed: once it has slid away, its link must not take the keyboard focus. */
+.header__hide .header__logo {
+  visibility: hidden;
+  transition: 0.3s cubic-bezier(0.6, 0.69, 0.14, 1) margin-top, 0s linear 0.3s visibility;
+}
+
 
 /* header__breadcrumb, FOOTER: Common */
 .header__breadcrumb,
@@ -225,13 +231,19 @@ $top_spacing: 25px;
       content: "";
       width:26px;
       height:4px;
-      background:#D8D8D8;
+      background:$color-text-empty; // PHP's #D8D8D8 is 1.4:1 on white
       border-radius:2px;
       position:absolute;
       top:50%;
       left:50%;
       margin-left:-15px;
       margin-top:-2px;
+    }
+
+    // The site's ring takes the text color, transparent here. Inside the link: the header clips.
+    &:focus-visible {
+      outline-color:$color-text-secondary;
+      outline-offset:-2px;
     }
 
     &:hover {

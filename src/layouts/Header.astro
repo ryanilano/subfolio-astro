@@ -90,7 +90,7 @@ const dropdownHtml = [
 
   {
     display_collapse_header && display_header && (
-      <div class="collapseheader"><a href="#" class="icon icon__collapseheader" data-behavior="collapse_header" aria-label={t("collapseheader")}>{t("collapseheader")}</a></div>
+      <div class="collapseheader"><a id="showHideSwitch" href="#" class="collapseheader__link" data-behavior="switch_header" aria-label={t("collapseheader")}>{t("collapseheader")}</a></div>
     )
   }
 </header>

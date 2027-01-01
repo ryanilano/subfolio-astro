@@ -25,6 +25,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A damaged HEIC or AVIF whose EXIF block gives a wrong position for its data no longer publishes with its GPS location still inside: the whole EXIF block is now blanked.
 - Replacing an image no longer leaves the old picture's larger thumbnail sizes in the cache, where the page could still offer them.
 - The left and right arrow keys open the previous and next item again. The script looked for `#previous` and `#next`, ids the PHP pages had and this port had left out; the header's arrows carry them now. Keys pressed in a text field, in an audio or video player, or together with Cmd, Ctrl, Alt or Shift keep their own meaning, and that also holds for the up, down and Escape shortcuts. On a picture shown full size, left and right scroll the picture.
+- "Collapse Header" works again: it hides the logo row, opens it again, and the choice lasts from page to page. The link asked the script for a behaviour that does not exist, and it lacked the class the theme styles. It now has the PHP page's id, class and behaviour name, so the small grey handle under the header shows; before, the link was there but invisible. Screen readers hear whether the header is open, and the hidden logo no longer takes the keyboard focus. The handle is a darker grey than in the PHP version, whose grey was too faint to see well: it is now 3:1 on the background, the WCAG AA minimum for a control.
 
 ## [1.0.0] - 2026-11-28
 

@@ -2,6 +2,8 @@
 
 AstroJS port of [Subfolio](https://github.com/ryanilano/subfolio) — a no-database file browser that turns a folder on disk into a themeable web gallery. The project has been reimagined from its original Kohana 2.x / PHP 5.6 stack to an **Astro static site** (Cloudflare Pages target, hybrid-ready). See it Live https://ryanilano.github.io/subfolio-astro/
 
+![Headline: This folder is this website. Five files on the left become a page with a heading and four posters on the right. Subfolio-Astro, for portfolios and handouts. Free and open source. Serverless. Free hosting on GitHub Pages or Cloudflare Pages.](docs/images/folder-is-website.png)
+
 ## Docs
 
 Full conventions reference and getting-started guide: **[Subfolio-Astro docs](https://ryanilano.github.io/subfolio-astro-docs/)**.

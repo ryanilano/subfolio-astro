@@ -29,6 +29,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A file deleted from an `.oplx` folder no longer stays in the published zip when the build reuses its cache. The zip is now rebuilt when a file in the folder is added or deleted, or when its name, size or date changes, also to an older date.
 - A `.slide` folder whose first item is a `.link` or `.pop` no longer sends visitors to a missing page. Its listing row, redirect and breadcrumb now all open the first file that has a page; with none, the folder shows its normal listing and its row links there.
 - A feature card's `image:` that leads out of the content folder, with `../` or through a link, is no longer opened for its size. The card uses the size in the `.ftr`, and the build goes on.
+- A theme's `site_logo_url` or `site_favicon_url` can be a full web address (`https://`, `http://` or `//`). It now goes out as written; before, a "/" was put in front of it and the picture was missing. Paths to files in `public/` work as before.
 
 ## [1.0.0] - 2026-11-28
 

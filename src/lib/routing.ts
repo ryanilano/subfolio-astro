@@ -47,6 +47,11 @@ export function assetUrl(relPath: string): string {
   return `${base}directory/${encodePath(relPath)}`;
 }
 
+/** URL of a theme option's file in public/, plus `query`. A full web address goes out as written. */
+export function themeUrl(value: string, query = ""): string {
+  return /^(https?:)?\/\//i.test(value) ? value : `${base}${value.replace(/^\//, "")}${query}`;
+}
+
 /**
  * URL of the page for a content path.
  *

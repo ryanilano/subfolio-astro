@@ -4,6 +4,7 @@
  * login on a static site, so upstream's user name and admin search box are left out.
  */
 import { t } from "../lib/i18n.ts";
+import { themeUrl } from "../lib/routing.ts";
 import { defaultOptions, siteConfig } from "../lib/site.ts";
 
 interface Props {
@@ -48,7 +49,7 @@ const dropdownHtml = [
           <a href={base}>
             {
               site_logo_url
-                ? <img src={`${base}${site_logo_url.replace(/^\//, '')}`} width={site_logo_width} height={site_logo_height} alt={site_title} />
+                ? <img src={themeUrl(site_logo_url)} width={site_logo_width} height={site_logo_height} alt={site_title} />
                 : site_title
             }
           </a>

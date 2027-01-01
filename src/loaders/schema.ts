@@ -43,12 +43,14 @@ const childFile = z.discriminatedUnion("enhancer", [
   common.extend({ enhancer: z.literal("pop"), popup }),
 ]);
 
+/** `.slide` folders only: path of the first file that has a page, where the folder opens. Null: it is a normal listing. */
+const slideTarget = z.string().nullable();
+
 const childFolder = z.object({
   name: z.string(),
   displayName: z.string(),
   path: z.string(),
-  /** `.slide` folders only: path of the first visible child, which the row links to. */
-  slideTarget: z.string().nullable(),
+  slideTarget,
   comment: z.string().optional(),
 });
 
@@ -85,8 +87,9 @@ export const folderEntrySchema = z.object({
   path: z.string(),
   name: z.string(),
   displayName: z.string(),
-  /** `.site` and `.oplx` folders render as one detail page, `.slide` redirects to its first file. */
+  /** `.site` and `.oplx` folders render as one detail page, `.slide` redirects to its `slideTarget`. */
   enhancerFolder: z.enum(["slide", "site", "oplx"]).nullable(),
+  slideTarget,
   folders: z.array(childFolder),
   files: z.array(childFile),
   embeds: z.object({ top: z.array(embed), middle: z.array(embed), bottom: z.array(embed) }),

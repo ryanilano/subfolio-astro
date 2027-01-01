@@ -124,6 +124,10 @@ fields). Pixels are not re-encoded. Settings and behaviour: SPEC-config §2b.
 | dcr   | `dcr`                                           | dcr   | default     | Shockwave Movie     | Need Adobe Flash player.                                            |
 | ae    | `ae, aep`                                       | ae    | default     | After Effect File   | Need Adobe After Effects.                                           |
 
+**Astro port: `swf` uses the default view** (the plain download box). No browser plays
+Flash any more, so upstream's `swf.php` player is not ported. Kind, icon, label and
+instructions are unchanged.
+
 ### Document kinds
 
 | Kind    | Extensions              | Icon    | View        | Display              | Instructions                                                   |

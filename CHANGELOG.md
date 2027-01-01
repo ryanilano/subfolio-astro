@@ -10,6 +10,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Removed
 
+- The cost report command, `npm run ledger`, and its JSON file, `docs/ledger-perf.json`. It was a tool for this repo only; no site used it.
+- The Flash view. No browser plays Flash any more, so a `.swf` page now shows the plain download box, like any file type without a view of its own. The file, its icon and its listing row stay as they were.
+- The unused search box code in `public/js/main.js`, with the two libraries only it used (SerializeJSON and fecha). No page of this port has a search box, so nothing on screen changes. Author HTML that relied on `data-search`, `data-behavior="search_field"`, `$.serializeJSON` or `window.fecha` no longer finds them.
 - The top banner linking to the Subfolio-Astro docs ("Docs & source · live Subfolio-Astro demo") is gone from every page, along with its `SUBFOLIO_DEMO_BANNER` switch. The README still links to the docs, and the default footer credit (`site_footer_credit` in `config/settings.yml`) still links to the source.
 
 ### Fixed

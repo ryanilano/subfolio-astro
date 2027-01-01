@@ -21,7 +21,6 @@
     "test:seo": "node --test tests/seo.test.mjs",
     "perf": "npm run build && node scripts/perf-budget.mjs",
     "lint": "eslint . --max-warnings 0",
-    "ledger": "node scripts/ledger.mjs",
     "deploy": "npm run build && wrangler pages deploy ./dist --project-name subfolio-astro",
     "astro": "astro"
   },

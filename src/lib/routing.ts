@@ -17,7 +17,6 @@ import Default from "../components/filekinds/Default.astro";
 import Img from "../components/filekinds/Img.astro";
 import Snd from "../components/filekinds/Snd.astro";
 import Vid from "../components/filekinds/Vid.astro";
-import Swf from "../components/filekinds/Swf.astro";
 import Txt from "../components/filekinds/Txt.astro";
 import Rss from "../components/filekinds/Rss.astro";
 import Site from "../components/filekinds/Site.astro";
@@ -34,7 +33,6 @@ const KIND_COMPONENTS: Record<string, AstroComponentFactory> = {
   img: Img,
   snd: Snd,
   vid: Vid,
-  swf: Swf,
   txt: Txt,
   rss: Rss,
   site: Site,

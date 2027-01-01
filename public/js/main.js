@@ -4098,367 +4098,6 @@ function factory(window, EvEmitter) {
     return ImagesLoaded;
 });
 
-/*!
-  SerializeJSON jQuery plugin.
-  https://github.com/marioizquierdo/jquery.serializeJSON
-  version 2.7.2 (Dec, 2015)
-
-  Copyright (c) 2012, 2015 Mario Izquierdo
-  Dual licensed under the MIT (http://www.opensource.org/licenses/mit-license.php)
-  and GPL (http://www.opensource.org/licenses/gpl-license.php) licenses.
-*/
-!function(e) {
-    if ("function" == typeof define && define.amd) define([ "jquery" ], e); else if ("object" == typeof exports) {
-        var n = require("jquery");
-        module.exports = e(n);
-    } else e(window.jQuery || window.Zepto || window.$);
-}(function(e) {
-    "use strict";
-    e.fn.serializeJSON = function(n) {
-        var r, t, a, i, s, u, o, l, p, c, d;
-        return r = e.serializeJSON, t = this, a = r.setupOpts(n), i = t.serializeArray(), 
-        r.readCheckboxUncheckedValues(i, a, t), s = {}, e.each(i, function(e, n) {
-            u = n.name, o = n.value, l = r.extractTypeAndNameWithNoType(u), p = l.nameWithNoType, 
-            c = l.type, c || (c = r.tryToFindTypeFromDataAttr(u, t)), r.validateType(u, c, a), 
-            "skip" !== c && (d = r.splitInputNameIntoKeysArray(p), o = r.parseValue(o, u, c, a), 
-            r.deepSet(s, d, o, a));
-        }), s;
-    }, e.serializeJSON = {
-        defaultOptions: {
-            checkboxUncheckedValue: void 0,
-            parseNumbers: !1,
-            parseBooleans: !1,
-            parseNulls: !1,
-            parseAll: !1,
-            parseWithFunction: null,
-            customTypes: {},
-            defaultTypes: {
-                string: function(e) {
-                    return String(e);
-                },
-                number: function(e) {
-                    return Number(e);
-                },
-                boolean: function(e) {
-                    var n = [ "false", "null", "undefined", "", "0" ];
-                    return -1 === n.indexOf(e);
-                },
-                null: function(e) {
-                    var n = [ "false", "null", "undefined", "", "0" ];
-                    return -1 === n.indexOf(e) ? e : null;
-                },
-                array: function(e) {
-                    return JSON.parse(e);
-                },
-                object: function(e) {
-                    return JSON.parse(e);
-                },
-                auto: function(n) {
-                    return e.serializeJSON.parseValue(n, null, null, {
-                        parseNumbers: !0,
-                        parseBooleans: !0,
-                        parseNulls: !0
-                    });
-                },
-                skip: null
-            },
-            useIntKeysAsArrayIndex: !1
-        },
-        setupOpts: function(n) {
-            var r, t, a, i, s, u;
-            u = e.serializeJSON, null == n && (n = {}), a = u.defaultOptions || {}, t = [ "checkboxUncheckedValue", "parseNumbers", "parseBooleans", "parseNulls", "parseAll", "parseWithFunction", "customTypes", "defaultTypes", "useIntKeysAsArrayIndex" ];
-            for (r in n) if (-1 === t.indexOf(r)) throw new Error("serializeJSON ERROR: invalid option '" + r + "'. Please use one of " + t.join(", "));
-            return i = function(e) {
-                return n[e] !== !1 && "" !== n[e] && (n[e] || a[e]);
-            }, s = i("parseAll"), {
-                checkboxUncheckedValue: i("checkboxUncheckedValue"),
-                parseNumbers: s || i("parseNumbers"),
-                parseBooleans: s || i("parseBooleans"),
-                parseNulls: s || i("parseNulls"),
-                parseWithFunction: i("parseWithFunction"),
-                typeFunctions: e.extend({}, i("defaultTypes"), i("customTypes")),
-                useIntKeysAsArrayIndex: i("useIntKeysAsArrayIndex")
-            };
-        },
-        parseValue: function(n, r, t, a) {
-            var i, s;
-            return i = e.serializeJSON, s = n, a.typeFunctions && t && a.typeFunctions[t] ? s = a.typeFunctions[t](n) : a.parseNumbers && i.isNumeric(n) ? s = Number(n) : !a.parseBooleans || "true" !== n && "false" !== n ? a.parseNulls && "null" == n && (s = null) : s = "true" === n, 
-            a.parseWithFunction && !t && (s = a.parseWithFunction(s, r)), s;
-        },
-        isObject: function(e) {
-            return e === Object(e);
-        },
-        isUndefined: function(e) {
-            return void 0 === e;
-        },
-        isValidArrayIndex: function(e) {
-            return /^[0-9]+$/.test(String(e));
-        },
-        isNumeric: function(e) {
-            return e - parseFloat(e) >= 0;
-        },
-        optionKeys: function(e) {
-            if (Object.keys) return Object.keys(e);
-            var n, r = [];
-            for (n in e) r.push(n);
-            return r;
-        },
-        readCheckboxUncheckedValues: function(n, r, t) {
-            var a, i, s, u, o;
-            null == r && (r = {}), o = e.serializeJSON, a = "input[type=checkbox][name]:not(:checked):not([disabled])", 
-            i = t.find(a).add(t.filter(a)), i.each(function(t, a) {
-                s = e(a), u = s.attr("data-unchecked-value"), u ? n.push({
-                    name: a.name,
-                    value: u
-                }) : o.isUndefined(r.checkboxUncheckedValue) || n.push({
-                    name: a.name,
-                    value: r.checkboxUncheckedValue
-                });
-            });
-        },
-        extractTypeAndNameWithNoType: function(e) {
-            var n;
-            return (n = e.match(/(.*):([^:]+)$/)) ? {
-                nameWithNoType: n[1],
-                type: n[2]
-            } : {
-                nameWithNoType: e,
-                type: null
-            };
-        },
-        tryToFindTypeFromDataAttr: function(e, n) {
-            var r, t, a, i;
-            return r = e.replace(/(:|\.|\[|\]|\s)/g, "\\$1"), t = '[name="' + r + '"]', a = n.find(t).add(n.filter(t)), 
-            i = a.attr("data-value-type"), i || null;
-        },
-        validateType: function(n, r, t) {
-            var a, i;
-            if (i = e.serializeJSON, a = i.optionKeys(t ? t.typeFunctions : i.defaultOptions.defaultTypes), 
-            r && -1 === a.indexOf(r)) throw new Error("serializeJSON ERROR: Invalid type " + r + " found in input name '" + n + "', please use one of " + a.join(", "));
-            return !0;
-        },
-        splitInputNameIntoKeysArray: function(n) {
-            var r, t;
-            return t = e.serializeJSON, r = n.split("["), r = e.map(r, function(e) {
-                return e.replace(/\]/g, "");
-            }), "" === r[0] && r.shift(), r;
-        },
-        deepSet: function(n, r, t, a) {
-            var i, s, u, o, l, p;
-            if (null == a && (a = {}), p = e.serializeJSON, p.isUndefined(n)) throw new Error("ArgumentError: param 'o' expected to be an object or array, found undefined");
-            if (!r || 0 === r.length) throw new Error("ArgumentError: param 'keys' expected to be an array with least one element");
-            i = r[0], 1 === r.length ? "" === i ? n.push(t) : n[i] = t : (s = r[1], "" === i && (o = n.length - 1, 
-            l = n[o], i = p.isObject(l) && (p.isUndefined(l[s]) || r.length > 2) ? o : o + 1), 
-            "" === s ? (p.isUndefined(n[i]) || !e.isArray(n[i])) && (n[i] = []) : a.useIntKeysAsArrayIndex && p.isValidArrayIndex(s) ? (p.isUndefined(n[i]) || !e.isArray(n[i])) && (n[i] = []) : (p.isUndefined(n[i]) || !p.isObject(n[i])) && (n[i] = {}), 
-            u = r.slice(1), p.deepSet(n[i], u, t, a));
-        }
-    };
-});
-
-(function(e) {
-    "use strict";
-    var t = {}, n = /d{1,4}|M{1,4}|YY(?:YY)?|S{1,3}|Do|ZZ|([HhMsDm])\1?|[aA]|"[^"]*"|'[^']*'/g, a = [ "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" ], r = [ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" ], i = [ "am", "pm" ], o = /\d\d?/, u = /\d{3}/, s = /\d{4}/, m = /[0-9]*['a-z\u00A0-\u05FF\u0700-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF]+|[\u0600-\u06FF\/]+(\s*?[\u0600-\u06FF]+){1,2}/i, d = function() {}, f, l, h = {
-        D: [ o, function(e, t) {
-            e.day = t;
-        } ],
-        M: [ o, function(e, t) {
-            e.month = t - 1;
-        } ],
-        YY: [ o, function(e, t) {
-            var n = new Date(), a = +("" + n.getFullYear()).substr(0, 2);
-            e.year = "" + (t > 68 ? a - 1 : a) + t;
-        } ],
-        h: [ o, function(e, t) {
-            e.hour = t;
-        } ],
-        m: [ o, function(e, t) {
-            e.minute = t;
-        } ],
-        s: [ o, function(e, t) {
-            e.second = t;
-        } ],
-        YYYY: [ s, function(e, t) {
-            e.year = t;
-        } ],
-        S: [ /\d/, function(e, t) {
-            e.millisecond = t * 100;
-        } ],
-        SS: [ /\d{2}/, function(e, t) {
-            e.millisecond = t * 10;
-        } ],
-        SSS: [ u, function(e, t) {
-            e.millisecond = t;
-        } ],
-        d: [ o, d ],
-        ddd: [ m, d ],
-        MMM: [ m, c("monthNamesShort") ],
-        MMMM: [ m, c("monthNames") ],
-        a: [ m, function(e, t) {
-            var n = t.toLowerCase();
-            if (n === i[0]) {
-                e.isPm = false;
-            } else if (n === i[1]) {
-                e.isPm = true;
-            }
-        } ],
-        ZZ: [ /[\+\-]\d\d:?\d\d/, function(e, t) {
-            var n = (t + "").match(/([\+\-]|\d\d)/gi), a;
-            if (n) {
-                a = +(n[1] * 60) + parseInt(n[2], 10);
-                e.timezoneOffset = n[0] === "+" ? a : -a;
-            }
-        } ]
-    };
-    h.dd = h.d;
-    h.dddd = h.ddd;
-    h.Do = h.DD = h.D;
-    h.mm = h.m;
-    h.hh = h.H = h.HH = h.h;
-    h.MM = h.M;
-    h.ss = h.s;
-    h.A = h.a;
-    l = Y(r, 3);
-    f = Y(a, 3);
-    function c(e) {
-        return function(n, a) {
-            var r = t.i18n[e].indexOf(a.charAt(0).toUpperCase() + a.substr(1).toLowerCase());
-            if (~r) {
-                n.month = r;
-            }
-        };
-    }
-    function M(e, t) {
-        e = String(e);
-        t = t || 2;
-        while (e.length < t) {
-            e = "0" + e;
-        }
-        return e;
-    }
-    function Y(e, t) {
-        var n = [];
-        for (var a = 0, r = e.length; a < r; a++) {
-            n.push(e[a].substr(0, t));
-        }
-        return n;
-    }
-    function D(e) {
-        return e + [ "th", "st", "nd", "rd" ][e % 10 > 3 ? 0 : (e - e % 10 !== 10) * e % 10];
-    }
-    t.i18n = {
-        dayNamesShort: f,
-        dayNames: a,
-        monthNamesShort: l,
-        monthNames: r,
-        amPm: i,
-        DoFn: D
-    };
-    t.masks = {
-        default: "ddd MMM DD YYYY HH:mm:ss",
-        shortDate: "M/D/YY",
-        mediumDate: "MMM D, YYYY",
-        longDate: "MMMM D, YYYY",
-        fullDate: "dddd, MMMM D, YYYY",
-        shortTime: "HH:mm",
-        mediumTime: "HH:mm:ss",
-        longTime: "HH:mm:ss.SSS"
-    };
-    t.format = function(e, a) {
-        if (typeof e === "number") {
-            e = new Date(e);
-        }
-        if (Object.prototype.toString.call(e) !== "[object Date]" || isNaN(e.getTime())) {
-            throw new Error("Invalid Date in fecha.format");
-        }
-        a = t.masks[a] || a || t.masks["default"];
-        var r = e.getDate(), i = e.getDay(), o = e.getMonth(), u = e.getFullYear(), s = e.getHours(), m = e.getMinutes(), d = e.getSeconds(), f = e.getMilliseconds(), l = e.getTimezoneOffset(), h = {
-            D: r,
-            DD: M(r),
-            Do: t.i18n.DoFn(r),
-            d: i,
-            dd: M(i),
-            ddd: t.i18n.dayNamesShort[i],
-            dddd: t.i18n.dayNames[i],
-            M: o + 1,
-            MM: M(o + 1),
-            MMM: t.i18n.monthNamesShort[o],
-            MMMM: t.i18n.monthNames[o],
-            YY: String(u).slice(2),
-            YYYY: u,
-            h: s % 12 || 12,
-            hh: M(s % 12 || 12),
-            H: s,
-            HH: M(s),
-            m: m,
-            mm: M(m),
-            s: d,
-            ss: M(d),
-            S: Math.round(f / 100),
-            SS: M(Math.round(f / 10), 2),
-            SSS: M(f, 3),
-            a: s < 12 ? t.i18n.amPm[0] : t.i18n.amPm[1],
-            A: s < 12 ? t.i18n.amPm[0].toUpperCase() : t.i18n.amPm[1].toUpperCase(),
-            ZZ: (l > 0 ? "-" : "+") + M(Math.floor(Math.abs(l) / 60) * 100 + Math.abs(l) % 60, 4)
-        };
-        return a.replace(n, function(e) {
-            return e in h ? h[e] : e.slice(1, e.length - 1);
-        });
-    };
-    t.parse = function(e, a) {
-        var r, i, o, u, s, m;
-        if (typeof a !== "string") {
-            throw new Error("Invalid format in fecha.parse");
-        }
-        a = t.masks[a] || a;
-        if (e.length > 1e3) {
-            return false;
-        }
-        r = true;
-        i = {};
-        a.replace(n, function(t) {
-            if (h[t]) {
-                s = h[t];
-                m = e.search(s[0]);
-                if (!~m) {
-                    r = false;
-                } else {
-                    e.replace(s[0], function(t) {
-                        s[1](i, t);
-                        e = e.substr(m + t.length);
-                        return t;
-                    });
-                }
-            }
-            return h[t] ? "" : t.slice(1, t.length - 1);
-        });
-        if (!r) {
-            return false;
-        }
-        o = new Date();
-        if (i.isPm === true && i.hour != null && +i.hour !== 12) {
-            i.hour = +i.hour + 12;
-        } else if (i.isPm === false && +i.hour === 12) {
-            i.hour = 0;
-        }
-        if (i.timezoneOffset != null) {
-            i.minute = +(i.minute || 0) - +i.timezoneOffset;
-            u = new Date(Date.UTC(i.year || o.getFullYear(), i.month || 0, i.day || 1, i.hour || 0, i.minute || 0, i.second || 0, i.millisecond || 0));
-        } else {
-            u = new Date(i.year || o.getFullYear(), i.month || 0, i.day || 1, i.hour || 0, i.minute || 0, i.second || 0, i.millisecond || 0);
-        }
-        return u;
-    };
-    if (typeof module !== "undefined" && module.exports) {
-        module.exports = t;
-    } else if (typeof define === "function" && define.amd) {
-        define(function() {
-            return t;
-        });
-    } else {
-        e.fecha = t;
-    }
-})(this);
-
 /* --------------------------------------------------------------
 
 main.js
@@ -4571,12 +4210,6 @@ A17.Behaviors.masonry = function($grid) {
     $grid.imagesLoaded().always(function() {
         $grid.masonry("layout").addClass("masoned__finished");
     });
-};
-
-/* Search
-–––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––*/
-A17.Behaviors.search_field = function($field) {
-    $field.focus();
 };
 
 /* Show/Hide the info box
@@ -4728,26 +4361,22 @@ A17.Helpers.keycodes = {
     backspace: 8
 };
 
-/* Register keypress events on the whole document when navigation/search exists
+/* Register keypress events on the whole document when navigation exists
 –––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––*/
 A17.Helpers.keyPress = function() {
-    var $body = $("body");
     var $previous = $("#previous");
     var $next = $("#next");
-    var is_search_active = false;
     // focused listing
     var $list = $(".focusable");
     var focused_index = -1;
     var last_focusable = $list.length - 1;
-    // search
-    var $search = $("[data-search]");
     $(document).on("keydown", function(e) {
         // no alt, ctrl or cmd keys pressed
         if (!e.altKey && !e.ctrlKey && !e.metaKey) {
             switch (e.keyCode) {
               // user pressed "left" arrow
                 case 37:
-                if ($previous.length && !is_search_active) {
+                if ($previous.length) {
                     var previous_url = $previous.attr("href");
                     if (previous_url) _triggerHover($previous, previous_url);
                 }
@@ -4755,12 +4384,12 @@ A17.Helpers.keyPress = function() {
 
               // user pressed "up" arrow
                 case 38:
-                if ($list.length && !is_search_active) _setFocused("prev", e);
+                if ($list.length) _setFocused("prev", e);
                 break;
 
               // user pressed "right" arrow
                 case 39:
-                if ($next.length && !is_search_active) {
+                if ($next.length) {
                     var next_url = $next.attr("href");
                     if (next_url) _triggerHover($next, next_url);
                 }
@@ -4768,28 +4397,18 @@ A17.Helpers.keyPress = function() {
 
               // user pressed "down" arrow
                 case 40:
-                if ($list.length && !is_search_active) {
+                if ($list.length) {
                     _setFocused("next", e);
                 }
                 break;
 
-              // user pressed "esc" down : Escape from the search or go back to parent directory
+              // user pressed "esc" down : go back to parent directory
                 case 27:
-                if (is_search_active && $search.length) _hideSearch(); else {
-                    var $parent_dir = $(".breadcrumb").find("a").last();
-                    if ($parent_dir.length) {
-                        if ($parent_dir.attr("href")) _triggerHover($parent_dir, $parent_dir.attr("href"));
-                    }
+                var $parent_dir = $(".breadcrumb").find("a").last();
+                if ($parent_dir.length) {
+                    if ($parent_dir.attr("href")) _triggerHover($parent_dir, $parent_dir.attr("href"));
                 }
                 break;
-
-              default:
-                // launch search if exist!
-                if ($search.length) {
-                    if (e.keyCode >= 65 && e.keyCode <= 90 || e.keyCode >= 48 && e.keyCode <= 57 || e.keyCode >= 96 && e.keyCode <= 105) {
-                        if (!is_search_active) _showSearch();
-                    }
-                }
             }
         }
     });
@@ -4815,160 +4434,6 @@ A17.Helpers.keyPress = function() {
         } else {
             if (dir === "next") focused_index = 0; else focused_index = last_focusable;
             $list.eq(focused_index).focus();
-        }
-    }
-    // search engine ----
-    if ($search.length) {
-        // DOM
-        var $search_input = $("[data-search-input]"), $search_close = $("[data-search-close]"), $search_results = $("[data-search-results]"), $search_template = $("[data-search-template]"), $search_form = $search.find("form"), $search_dropdown = $("[data-search-dropdown]");
-        var klass_search_active = "search__active", search_data = "", is_search_loading = false;
-    }
-    function _showSearch() {
-        $body.addClass(klass_search_active);
-        if ($search.is(":visible")) $search_input.focus();
-        _bindAutocomplete();
-        _performQuery();
-        is_search_active = true;
-        $search_close.on("click", function(e) {
-            e.preventDefault();
-            _hideSearch();
-        });
-        $search_dropdown.on("click", "a", function(e) {
-            e.preventDefault();
-            $search_input.off("keyup.keyup_ajax");
-            $search_input.val($(this).text());
-            _bindAutocomplete();
-            $search_form.submit();
-        });
-    }
-    function _bindAutocomplete() {
-        $search_input.on("keyup.keyup_ajax", function(event) {
-            _searchDelay(250)(_performAutocomplete);
-        });
-    }
-    function _searchDelay(ms) {
-        var timer = 0;
-        return function(callback) {
-            clearTimeout(timer);
-            timer = setTimeout(callback, ms);
-        };
-    }
-    function _hideSearch() {
-        $body.removeClass(klass_search_active);
-        $search_input.val("");
-        $search_input.off("keyup.keyup_ajax");
-        $search_close.off("click");
-        is_search_active = false;
-    }
-    function _setData(data_arr) {
-        // misc requiered params
-        data_arr.push({
-            name: "start",
-            value: 0
-        });
-        data_arr.push({
-            name: "rows",
-            value: 10
-        });
-        return $.param(data_arr);
-    }
-    function _buildResults(document) {
-        var template = $search_template.html();
-        var template_item = template;
-        $.each(document.fields, function() {
-            var field = this;
-            var value = "–";
-            if (field.values) {
-                // Clean result url
-                var value = field.values[0].replace("file:/var/www/", "http://").replace("/directory", "");
-                // Display directory of file
-                if (field.fieldName == "fileType") {
-                    value = field.values[0] == "directory" ? "dir" : "gen";
-                }
-                // Display the date nicely
-                if (field.fieldName == "fileSystemDate") {
-                    var date = new Date(field.values[0].substring(0, 4), field.values[0].substring(4, 6), field.values[0].substring(6, 8));
-                    value = fecha.format(date, "MMM DD, YYYY");
-                }
-            }
-            var re = new RegExp("{{" + field.fieldName + "}}", "g");
-            template_item = template_item.replace(re, value);
-        });
-        return template_item;
-    }
-    function _performQuery() {
-        var api_endpoint = $search_form.attr("action");
-        $search_form.on("submit", function(e) {
-            e.preventDefault();
-            if (is_search_loading) return false;
-            var data_arr = $("input", $search_form).not("[data-json-based]").serializeArray();
-            var data_json = $("input", $search_form).not("[data-get-based]").serializeJSON();
-            is_search_loading = true;
-            $search_dropdown.empty().addClass("invisible");
-            $.ajax({
-                url: api_endpoint + "?" + $.param(data_arr),
-                type: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                data: JSON.stringify(data_json),
-                dataType: "json",
-                processData: false
-            }).done(function(response) {
-                $search_results.empty();
-                if (response.documents) {
-                    // display response here
-                    var documents = response.documents;
-                    if (documents.length > 0) {
-                        $.each(documents, function() {
-                            var document = this;
-                            var template_item = _buildResults(document);
-                            $search_results.append(template_item);
-                        });
-                    }
-                }
-            }).always(function() {
-                is_search_loading = false;
-            });
-        });
-    }
-    function _performAutocomplete() {
-        if (is_search_loading) return false;
-        var $search_form = $search.find("form");
-        var api_endpoint = $search.data("autocomplete-url");
-        if (api_endpoint === "") return false;
-        var data_arr = $("input", $search_form).not($search_input).serializeArray();
-        data_arr.push({
-            name: "prefix",
-            value: $search_input.val()
-        });
-        var data = _setData(data_arr);
-        if (search_data != data) {
-            is_search_loading = true;
-            search_data = data;
-            $.ajax({
-                url: api_endpoint,
-                type: "GET",
-                data: search_data,
-                dataType: "json"
-            }).done(function(response) {
-                $search_dropdown.empty();
-                if (response.terms) {
-                    var terms = response.terms;
-                    if (terms.length > 0) {
-                        $search_dropdown.removeClass("invisible");
-                        $.each(terms, function(i) {
-                            $search_dropdown.append("<a href='#'>" + terms[i] + "</a>");
-                        });
-                    } else {
-                        $search_dropdown.addClass("invisible");
-                    }
-                } else {
-                    $search_dropdown.addClass("invisible");
-                }
-            }).always(function() {
-                is_search_loading = false;
-            });
         }
     }
 };

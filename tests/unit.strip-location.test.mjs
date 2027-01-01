@@ -589,6 +589,41 @@ test("heif: XMP item described by an infe version 0 box is scrubbed", () => {
   assert.ok(out.includes('dc:format="image/jpeg"'));
 });
 
+/** Minimal HEIF with one Exif item: [u32 offset to the TIFF header]["Exif\0\0"][TIFF with GPS][16 spare bytes], then "KEEP". */
+function heifWithExif(tiffOffset) {
+  const u16 = (n) => Buffer.from([n >> 8, n & 0xff]);
+  const u32 = (n) => Buffer.from([n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]);
+  const box = (type, ...parts) => {
+    const body = Buffer.concat(parts);
+    return Buffer.concat([u32(8 + body.length), Buffer.from(type, "latin1"), body]);
+  };
+  const full = (v) => Buffer.from([v, 0, 0, 0]);
+  const item = Buffer.concat([u32(tiffOffset), Buffer.from("Exif\0\0", "latin1"), buildTiff([[[0x8825, 4, 1, gpsIfd()]]]).buf, Buffer.alloc(16, 0x2e)]);
+  const ftyp = box("ftyp", Buffer.from("heic"), u32(0), Buffer.from("mif1heic"));
+  const iinf = box("iinf", full(0), u16(1), box("infe", full(2), u16(1), u16(0), Buffer.from("Exif\0", "latin1")));
+  const meta = (at) => box("meta", full(0), iinf, box("iloc", full(0), Buffer.from([0x44, 0x00]), u16(1), u16(1), u16(0), u16(1), u32(at), u32(item.length)));
+  const itemAt = ftyp.length + meta(0).length + 8;
+  return { src: Buffer.concat([ftyp, meta(itemAt), box("mdat", item, Buffer.from("KEEP"))]), itemAt, itemEnd: itemAt + item.length };
+}
+
+test("heif: an Exif item whose TIFF offset is wrong is blanked whole", () => {
+  const latitude = rationals(40, 1, 44, 1, 54, 1);
+  const inside = heifWithExif(6).src;
+  assert.ok(inside.includes(latitude) && !stripImageMetadata(inside, ".heic", "location").includes(latitude));
+  const { itemAt: at, itemEnd: end } = heifWithExif(0);
+  // Past the end of the file; past the item but inside the file; inside the item, after the GPS bytes.
+  for (const offset of [0xffff00, end - at - 4, end - at - 4 - 12]) {
+    const { src, itemAt, itemEnd } = heifWithExif(offset);
+    const out = stripImageMetadata(src, ".heic", "location");
+    assert.equal(out.length, src.length);
+    assert.ok(!out.includes(latitude), `GPS bytes gone (offset ${offset})`);
+    assert.ok(out.subarray(itemAt, itemEnd).every((x) => x === 0), "the whole item is blank, GPS included");
+    assert.ok(out.subarray(0, itemAt).equals(src.subarray(0, itemAt)), "bytes before the item untouched");
+    assert.ok(out.subarray(itemEnd).equals(src.subarray(itemEnd)), "bytes after the item untouched");
+    assert.throws(() => stripImageMetadata(src, ".heic", "all"), /EXIF/);
+  }
+});
+
 test("jpeg: APP1 holding XMP under a damaged signature is scrubbed as XMP", async () => {
   const src = Buffer.from(await fixture("jpeg"));
   const i = src.indexOf("http://ns.adobe.com/xap/1.0/", 0, "latin1");

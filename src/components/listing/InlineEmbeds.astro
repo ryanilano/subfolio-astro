@@ -14,7 +14,8 @@
  */
 import { assetUrl } from "../../lib/routing.ts";
 import { rssItemsFor } from "../../lib/rssFeed.ts";
-import { renderText, type Renderer } from "../../lib/renderText.ts";
+import { renderText } from "../../lib/renderText.ts";
+import { textRenderer } from "../../lib/textRendering.ts";
 import { imageMetaFor } from "../../lib/imageMeta.ts";
 import { embedVariantsFor } from "../../lib/embedVariants.ts";
 import type { Embed } from "../../loaders/schema.ts";
@@ -85,7 +86,7 @@ const imageItems = await Promise.all(
   textEmbeds.length > 0 && (
     <div id={`inline_${position}_text`} class="standard_paragraph">
       {textEmbeds.map((text) => (
-        <Fragment set:html={renderText(text.rawText ?? "", (text.renderer ?? "none") as Renderer)} />
+        <Fragment set:html={renderText(text.rawText, textRenderer)} />
       ))}
     </div>
   )

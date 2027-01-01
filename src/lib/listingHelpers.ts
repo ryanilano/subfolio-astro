@@ -89,7 +89,7 @@ function urlForFolder(folder: ChildFolder): string {
   // slideTarget is ALREADY the full root-relative path to that file, so pass it
   // to pageUrl as-is — re-adding folder.name here produced the doubled path
   // (`06 slideshow.slide/06 slideshow.slide/...`).
-  if (folder.enhancerFolder === "slide" && folder.slideTarget) {
+  if (folder.slideTarget) {
     return pageUrl(folder.slideTarget);
   }
   // folder.path is the folder's own root-relative path. Route through pageUrl so
@@ -104,14 +104,11 @@ function urlForFile(
   ctx: ListingContext,
 ): string {
   if (file.enhancer === "link") {
-    return file.link?.url ?? `http://${file.displayName}`;
+    return file.link.url;
   }
   if (file.enhancer === "pop") {
     const p = file.popup;
-    if (p) {
-      return `javascript:A17.Helpers.pop('${p.url}','${p.name}',${p.width},${p.height},'${p.style}');`;
-    }
-    return "#";
+    return `javascript:A17.Helpers.pop('${p.url}','${p.name}',${p.width},${p.height},'${p.style}');`;
   }
   // Internal detail-page link. ctx.folderPath is `${entry.path}/`; derive the
   // parent's root-relative path ("" at root) and route through pageUrl so the
@@ -128,7 +125,7 @@ function targetForItem(
 ): string {
   if (folder) return ""; // folders open in same tab
   if (file.enhancer === "link") {
-    return file.link?.target ?? DEFAULT_TARGET;
+    return file.link.target;
   }
   if (file.enhancer === "pop") return "_self";
   return DEFAULT_TARGET;
@@ -228,7 +225,7 @@ export function buildListingItems(
       // Phase 3: proper new/updated detection from config
     } catch { /* file may not exist */ }
 
-    const comment = file.link?.comment ?? file.popup?.comment ?? file.comment ?? "";
+    const comment = (file.enhancer === "link" ? file.link.comment : file.enhancer === "pop" ? file.popup.comment : undefined) ?? file.comment ?? "";
     const kindLabel = file.display;
 
     items.push({

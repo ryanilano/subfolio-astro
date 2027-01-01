@@ -36,6 +36,8 @@ before(() => {
   mkdirSync(join(content, "50% folder"), { recursive: true });
   for (const [name, body] of Object.entries(FILES)) writeFileSync(join(content, name), body);
   writeFileSync(join(content, "50% folder", "inner #1.txt"), "CANARY_NESTED");
+  mkdirSync(join(content, "locked"));
+  writeFileSync(join(content, "locked", "-access"), "- alice\n");
   out = join(tmp, "dist");
   // A second astro build from the repo root: output and gen caches go to temp,
   // but .astro/ and the content-layer store are shared with the project build.
@@ -108,6 +110,11 @@ test("toParam round-trips and refuses a name that already holds a stand-in", () 
     assert.ok(!/[%#?]/.test(toParam(name)), `no %, # or ? left in ${toParam(name)}`);
   }
   assert.throws(() => toParam("cd.txt"), /private-use character/);
+});
+
+test("an -access file holding a list builds, and its folder stays out of the sitemap", () => {
+  assert.ok(existsSync(join(out, "locked", "index.html")));
+  assert.ok(!readFileSync(join(out, "sitemap-0.xml"), "utf8").includes("/locked/"));
 });
 
 test("listing links and sitemap encode each name exactly once", () => {

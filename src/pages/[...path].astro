@@ -28,7 +28,7 @@ import {
   fileSiblingNav,
   pageUrl,
 } from "../lib/routing.ts";
-import type { FolderEntry, ChildFile } from "../loaders/schema.ts";
+import type { FolderEntry, DetailFile } from "../loaders/schema.ts";
 import { routeKey } from "../lib/routeParam.ts";
 
 // cwd-relative (not import.meta.url) so paths resolve to the project root at
@@ -41,7 +41,7 @@ const renderer = textRenderer;
 type RouteProps =
   | { kind: "folder"; entry: FolderEntry }
   | { kind: "single"; entry: FolderEntry }
-  | { kind: "file"; entry: FolderEntry; file: ChildFile }
+  | { kind: "file"; entry: FolderEntry; file: DetailFile }
   | { kind: "redirect"; to: string };
 
 export async function getStaticPaths() {
@@ -84,7 +84,7 @@ export async function getStaticPaths() {
     }
 
     // .site/.oplx folder → single detail view (no listing).
-    if (entry.single) {
+    if (entry.enhancerFolder === "site" || entry.enhancerFolder === "oplx") {
       routes.push({
         params: { path: paramFor(entry.path) },
         props: { kind: "single", entry },
@@ -179,7 +179,7 @@ if (props.kind === "folder") {
   pageClass = "page--detail";
   ogType = "article";
   title = props.entry.displayName;
-  const folderAsFile: ChildFile = {
+  const folderAsFile: DetailFile = {
     name: props.entry.name,
     displayName: props.entry.displayName,
     ext: props.entry.enhancerFolder ?? "",

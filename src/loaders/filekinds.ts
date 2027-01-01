@@ -1,63 +1,40 @@
 import { readFileSync } from "node:fs";
-import { parseSubfolioYaml } from "./yaml.ts";
+import { asString, isYamlMap, parseSubfolioYaml, type Yaml } from "./yaml.ts";
 import { extOf } from "./conventions.ts";
 
-/**
- * Extension → kind → view mapping, per subfolio/plans/spec/SPEC-filekinds.md.
- * Loads the bundled config/filekinds.yml (the legacy sample, normalized for the
- * Spyc `instructions:>` folded marker by parseSubfolioYaml) and resolves an
- * extension to the FIRST kind in YAML order whose `extensions` list contains it.
- */
-
+/** One block of config/filekinds.yml (SPEC-filekinds). */
 export interface FileKind {
-  kind: string; // the YAML key, e.g. "img"
+  kind: string;
   icon: string;
   display: string;
-  instructions?: string;
+  instructions: string | undefined;
   extensions: string[];
 }
 
-let cached: FileKind[] | null = null;
+function kindOf(kind: string, block: Yaml): FileKind {
+  const extensions: unknown[] = Array.isArray(block.extensions) ? block.extensions : [];
+  return {
+    kind,
+    icon: asString(block.icon) ?? "gen",
+    display: asString(block.display) ?? kind,
+    instructions: asString(block.instructions),
+    extensions: extensions.map((e) => String(e).toLowerCase()),
+  };
+}
 
-/** Load and cache the kind table in YAML declaration order. */
+let cached: FileKind[] | undefined;
+
+/** The kinds in file order. Ours, not the author's, so a missing file is an error. */
 export function loadFileKinds(configPath: string): FileKind[] {
-  if (cached) return cached;
-  const raw = readFileSync(configPath, "utf8");
-  const doc = parseSubfolioYaml(raw);
-  const kinds: FileKind[] = [];
-  for (const [key, val] of Object.entries(doc)) {
-    if (!val || typeof val !== "object") continue;
-    const block = val as Record<string, unknown>;
-    const extensions = Array.isArray(block.extensions)
-      ? (block.extensions as unknown[]).map((e) => String(e).toLowerCase())
-      : [];
-    kinds.push({
-      kind: key,
-      icon: typeof block.icon === "string" ? block.icon : "gen",
-      display: typeof block.display === "string" ? block.display : key,
-      instructions:
-        typeof block.instructions === "string" ? block.instructions.trim() : undefined,
-      extensions,
-    });
-  }
-  cached = kinds;
-  return kinds;
+  cached ??= Object.entries(parseSubfolioYaml(readFileSync(configPath, "utf8"))).flatMap(([kind, block]) =>
+    isYamlMap(block) ? [kindOf(kind, block)] : [],
+  );
+  return cached;
 }
 
-/**
- * Resolve a kind by extension: lowercase, then first-match in YAML order
- * (SPEC-filekinds §1, §4). Returns null when no kind matches.
- */
-export function kindByExtension(ext: string, kinds: FileKind[]): FileKind | null {
-  const e = ext.toLowerCase();
-  if (!e) return null;
-  for (const k of kinds) {
-    if (k.extensions.includes(e)) return k;
-  }
-  return null;
-}
+const UNKNOWN: FileKind = { kind: "", icon: "gen", display: "", instructions: undefined, extensions: [] };
 
-/** Convenience: resolve a kind directly from a filename. */
-export function kindByFile(name: string, kinds: FileKind[]): FileKind | null {
-  return kindByExtension(extOf(name), kinds);
+/** The first kind that lists the file's extension (SPEC-filekinds §4). */
+export function kindByFile(name: string, kinds: FileKind[]): FileKind {
+  return kinds.find((k) => k.extensions.includes(extOf(name))) ?? UNKNOWN;
 }

@@ -8,7 +8,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { ChildFile } from "../loaders/schema.ts";
+import type { DetailFile } from "../loaders/schema.ts";
 import type { FileKind } from "../loaders/filekinds.ts";
 import { parseSubfolioYaml, asNumber, asString } from "../loaders/yaml.ts";
 import { assetUrl } from "./routing.ts";
@@ -25,10 +25,6 @@ export interface FileViewData {
   icon: string;
   display: string;
   enhancer: string | null;
-  /** Parsed .link enhancer payload (if file is a .link). */
-  linkPayload?: { url: string; target: string; comment?: string };
-  /** Parsed .pop enhancer payload (if file is a .pop). */
-  popupPayload?: { url: string; width: number; height: number; name: string; style: string; comment?: string };
 
   // Computed
   /** Width. For images: deferred to Phase 3 sharp (returns 0). */
@@ -137,7 +133,7 @@ export interface FileViewContext {
  * Mirrors Subfolio::current_file() for each key.
  */
 export async function buildFileViewData(
-  file: ChildFile,
+  file: DetailFile,
   ctx: FileViewContext,
 ): Promise<FileViewData> {
   const absPath = join(ctx.contentRoot, ctx.relPath);
@@ -161,26 +157,8 @@ export async function buildFileViewData(
   const ext = file.ext;
   const extension = ext.length > 6 ? ext.slice(0, 3) : ext;
 
-  // Comment from enhancer payloads, else the sibling .info sidecar
-  const comment = file.link?.comment ?? file.popup?.comment ?? file.comment ?? "";
+  const comment = file.comment ?? "";
   const alt = file.alt ?? "";
-
-  // Link / target resolution
-  let link: string;
-  let target: string;
-  if (file.enhancer === "link") {
-    link = file.link?.url ?? `http://${file.displayName}`;
-    target = file.link?.target ?? DEFAULT_TARGET;
-  } else if (file.enhancer === "pop") {
-    const p = file.popup;
-    link = p
-      ? `javascript:A17.Helpers.pop('${p.url}','${p.name}',${p.width},${p.height},'${p.style}');`
-      : "#";
-    target = "_self";
-  } else {
-    link = url;
-    target = DEFAULT_TARGET;
-  }
 
   // Tag: "new" if less than 7 days old, else ""
   let tag = "";
@@ -217,8 +195,6 @@ export async function buildFileViewData(
     icon: file.icon,
     display: file.display,
     enhancer: file.enhancer,
-    linkPayload: file.link,
-    popupPayload: file.popup,
 
     width: img.width,
     height: img.height,
@@ -230,8 +206,8 @@ export async function buildFileViewData(
     isRetina: img.isRetina,
     hasShadow: img.hasShadow,
     hasBrowser: img.hasBrowser,
-    link,
-    target,
+    link: url,
+    target: DEFAULT_TARGET,
     filename: file.displayName,
     lastmodified,
     size: formatSize(rawsize),

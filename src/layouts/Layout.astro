@@ -1,128 +1,67 @@
 ---
 /**
- * Main page layout — ported from upstream layouts/template.php +
- * template_colors.php. Wires the SCSS pipeline, color palette, and theme
- * assets into the standard Subfolio shell.
- *
- * Props mirror what the PHP controller passed to template.php: a page title,
- * a body CSS class, and optional breadcrumb/prev-next for navigation.
- *
- * The color palette is loaded from YAML at build time and inlined as a
- * <style> block (same approach as template_colors.php), overriding the
- * SCSS defaults.
+ * Page shell, ported from upstream layouts/template.php + template_colors.php:
+ * head tags, theme sheets, header, footer.
  */
-import { withRealNames } from "../lib/routeParam.ts";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { ClientRouter } from "astro:transitions";
-import { siteConfig, defaultOptions, activeTheme, type Options } from "../lib/site.ts";
-import { loadColorPalette, type ColorPalette } from "../lib/colors.ts";
+import { extname } from "node:path";
 import { googleTag } from "../lib/analytics.ts";
-import Header from "./Header.astro";
+import { loadColorPalette } from "../lib/colors.ts";
+import { withRealNames } from "../lib/routeParam.ts";
+import { activeTheme, siteConfig } from "../lib/site.ts";
 import Footer from "./Footer.astro";
+import Header from "./Header.astro";
 
-export interface Props {
-  /** Page title (used in <title> and breadcrumb). */
-  title?: string;
+interface Props {
+  /** Empty at the root: the page is then titled with the site title alone. */
+  title: string;
   /** CSS class on <body>. */
-  pageClass?: string;
-  /** Breadcrumb trail. Last item has empty url. */
-  breadcrumb?: { name: string; url: string }[];
-  /** Is this the site root? Hides prev/next nav. */
-  isRoot?: boolean;
-  /** Prev/next folder links for navigation. */
-  prevLink?: string | null;
-  nextLink?: string | null;
-  /** Open Graph / meta description for this page. Falls back to the site default. */
-  description?: string;
-  /** Open Graph image (site-root-relative or absolute). Resolved to absolute below. */
-  ogImage?: string;
-  /** Open Graph type: "website" for listings, "article" for file detail views. */
-  ogType?: "website" | "article";
-  /** Display options override (merge with defaults). */
-  options?: Partial<Options>;
+  pageClass: string;
+  /** Root to current page; the last item has an empty url. */
+  breadcrumb: { name: string; url: string }[];
+  /** The root has no prev/next links. */
+  isRoot: boolean;
+  prevLink: string | null;
+  nextLink: string | null;
+  /** Falls back to the site's own description. */
+  description?: string | undefined;
+  /** Root-relative or absolute URL. */
+  ogImage?: string | undefined;
+  ogType: "website" | "article";
 }
 
-const {
-  title = "",
-  pageClass = "",
-  breadcrumb = [],
-  isRoot = false,
-  prevLink = null,
-  nextLink = null,
-  description,
-  ogImage,
-  ogType = "website",
-  options: opts = {},
-} = Astro.props;
+const { title, pageClass, breadcrumb, isRoot, prevLink, nextLink, ogImage, ogType } = Astro.props;
+const { site_title, site_meta_description, site_favicon_url, color_palette } = siteConfig;
 
-// Merge props over defaults
-const opt: Options = { ...defaultOptions, ...opts };
+// Ends in "/", so never add a slash after it.
+const base = import.meta.env.BASE_URL;
+const fullTitle = title ? `${title} — ${site_title}` : site_title;
+const description = Astro.props.description || site_meta_description;
+const canonicalUrl = withRealNames(new URL(Astro.url.pathname, Astro.site).href);
+// Crawlers need an absolute image URL.
+const ogImageUrl = ogImage && new URL(ogImage, Astro.site).href;
 
-// Resolve color palette from YAML (build time).
-// Use resolve() relative to process.cwd() because import.meta.url points into
-// Vite's dist/.prerender/ output tree during SSR prerender (Astro 6 SSR mode).
-const colorsPath = resolve(
-  process.cwd(),
-  `src/config/colors-${opt.color_palette}.yml`,
-);
-const palette: ColorPalette = loadColorPalette(colorsPath);
-
-// Active-theme override sheet (compiled by gen-css.mjs → public/css/theme-<name>.css).
-// Linked only when it exists, so the default theme (whose look IS main.css) and any
-// theme without a sheet add nothing — no 404. Gate via fs since frontmatter runs at
-// build (SSG); resolve from cwd for the same reason as colorsPath above.
-const hasThemeCss = existsSync(
-  resolve(process.cwd(), `public/css/theme-${activeTheme}.css`),
-);
-
-// Site metadata
-const {
-  site_title,
-  site_meta_description,
-  site_favicon_url,
-  enable_view_transitions,
-} = siteConfig;
-
-// Derive the favicon MIME type from its extension so the <link type> matches the
-// actual asset (PNG/SVG/ICO) instead of being hard-coded to ICO.
 const FAVICON_MIME: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".gif": "image/gif",
-  ".ico": "image/vnd.microsoft.icon",
 };
-const faviconExt = site_favicon_url?.split("?")[0].match(/\.[a-z0-9]+$/i)?.[0].toLowerCase();
-const faviconType = (faviconExt && FAVICON_MIME[faviconExt]) || "image/vnd.microsoft.icon";
+const faviconExt = extname(site_favicon_url.replace(/\?.*/, "")).toLowerCase();
+const favicon = {
+  href: `${base}${site_favicon_url.replace(/^\//, "")}?v=2`,
+  type: FAVICON_MIME[faviconExt] ?? "image/vnd.microsoft.icon",
+};
 
-// Full page title: "Page Title — Site Title" or just "Site Title"
-const fullTitle = title ? `${title} — ${site_title}` : site_title;
-
-// Base-path prefix for hardcoded static-asset hrefs (fonts/css/js/favicon).
-// import.meta.env.BASE_URL always ends in "/" — never add a leading slash after it.
-const base = import.meta.env.BASE_URL;
-
-// --- Open Graph / Twitter Card -------------------------------------------
-// Absolute canonical URL for this page (Astro.site is set in astro.config).
-// Astro.url carries the route param; withRealNames() maps routing stand-ins
-// for "%", "#" and "?" back to the real name (src/lib/routeParam.ts).
-const canonicalUrl = withRealNames(new URL(Astro.url.pathname, Astro.site).href);
-// Opt out of indexing for non-public deploys (e.g. archive.ilano.fyi). Set at
-// build time via SUBFOLIO_NOINDEX=1; default (demo) build stays indexable.
-// process.env (not import.meta.env) — matches how every other SUBFOLIO_* var is
-// read in this codebase, and Vite won't expose an unprefixed var on import.meta.
+// Deploy knobs, read from process.env: Vite keeps unprefixed names out of import.meta.env.
 const noindex = process.env.SUBFOLIO_NOINDEX === "1";
-// Opt-in Plausible analytics: the full tracker script URL for this deploy. Unset
-// (the default, and every fork) ships no analytics at all.
 const plausibleScript = process.env.SUBFOLIO_PLAUSIBLE_SCRIPT_URL;
-// Description: per-page override → site default → undefined (tag omitted).
-const ogDescription = description || site_meta_description || undefined;
-// og:image must be absolute. Callers pass a root-relative thumbnail URL.
-const ogImageUrl = ogImage ? new URL(ogImage, Astro.site).href : undefined;
 
-// Color palette CSS (ported from template_colors.php). Built as a string in
-// frontmatter because Astro <style> blocks are parsed as static CSS and do NOT
-// interpolate `{...}` expressions — emitted raw via <style set:html> below.
+// Written by gen-css.mjs for a theme that overrides main.css; the default theme has none.
+const hasThemeCss = existsSync(`public/css/theme-${activeTheme}.css`);
+
+const palette = loadColorPalette(color_palette);
+
+// Ported from template_colors.php. A string, because Astro doesn't interpolate inside <style>.
 const colorCss = `
     /* BACKGROUND */
     body, .gallery li a div.gallery_thumbnail {
@@ -269,11 +208,7 @@ const colorCss = `
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#000000" />
 
-  {/* Opt-in SPA navigation (Astro View Transitions). Inert unless the flag is
-      set — see siteConfig.enable_view_transitions for the A17-reinit caveat. */}
-  {enable_view_transitions && <ClientRouter />}
-
-  {ogDescription && <meta name="description" content={ogDescription} />}
+  {description && <meta name="description" content={description} />}
   {noindex && <meta name="robots" content="noindex, nofollow" />}
 
   <title>{fullTitle}</title>
@@ -285,19 +220,19 @@ const colorCss = `
   <meta property="og:site_name" content={site_title} />
   <meta property="og:title" content={fullTitle} />
   <meta property="og:url" content={canonicalUrl} />
-  {ogDescription && <meta property="og:description" content={ogDescription} />}
+  {description && <meta property="og:description" content={description} />}
   {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
 
   {/* Twitter Card */}
   <meta name="twitter:card" content={ogImageUrl ? "summary_large_image" : "summary"} />
   <meta name="twitter:title" content={fullTitle} />
-  {ogDescription && <meta name="twitter:description" content={ogDescription} />}
+  {description && <meta name="twitter:description" content={description} />}
   {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
 
   {site_favicon_url && (
     <>
-      <link rel="icon" href={`${base}${site_favicon_url.replace(/^\//, '')}?v=2`} type={faviconType} />
-      <link rel="shortcut icon" href={`${base}${site_favicon_url.replace(/^\//, '')}?v=2`} type={faviconType} />
+      <link rel="icon" {...favicon} />
+      <link rel="shortcut icon" {...favicon} />
     </>
   )}
 
@@ -345,30 +280,18 @@ const colorCss = `
   )}
 </head>
 
-<body class={`${pageClass}`}>
+<body class={pageClass}>
   <a class="skip-link" href="#content">Skip to content</a>
   <div id="container">
     <div id="container-inner">
-      <Header
-        breadcrumb={breadcrumb}
-        displayHeader={opt.display_header}
-        displayBreadcrumb={opt.display_breadcrumb}
-        displayNavigation={opt.display_navigation}
-        displayCollapseHeader={opt.display_collapse_header}
-        isRoot={isRoot}
-        prevLink={prevLink}
-        nextLink={nextLink}
-      />
+      <Header breadcrumb={breadcrumb} isRoot={isRoot} prevLink={prevLink} nextLink={nextLink} />
       <div id="content-outer">
         <main id="content">
           <slot />
         </main>
       </div>
     </div>
-    <Footer
-      displayCopyright={opt.display_copyright}
-      displayUpdatedSince={opt.display_updated_since}
-    />
+    <Footer />
   </div>
 
   {/* Google Analytics is in <head>; this comment keeps the built page's spacing as it was. */}

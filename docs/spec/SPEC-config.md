@@ -137,8 +137,7 @@ the build, so without this a phone photo ships with the GPS position it was take
 | `strip_location` | `bool` | `true` | Remove location data from every published image (as listed below). Set `false` to publish the original bytes. |
 | `strip_all_metadata` | `bool` | `false` | Remove all metadata except the ICC colour profile and EXIF Orientation. When `true` it also removes location, whatever `strip_location` says. |
 
-Read by `src/lib/site.ts` (`siteConfig.strip_location`, `siteConfig.strip_all_metadata`,
-and the derived `imageStripMode`), which takes `true`/`false` or the strings
+Read by `src/lib/site.ts`, which turns both into one `imageStripMode` and takes `true`/`false` or the strings
 `"true"`/`"false"` in any case. Any other value (`yes`, `on`, `1`, a typo) stops the
 build with an error naming the key, because a silent fallback for
 `strip_all_metadata: yes` would leave fields the owner believes are removed. Point

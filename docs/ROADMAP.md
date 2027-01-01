@@ -83,7 +83,7 @@ Post-port perf pass; port-fidelity constraint cut loose, **measure-don't-block**
 - [x] Phase B — Asset quick-wins (CSS minify, Inter font diet, lazy imgs, icons media-swap)
 - [x] Phase C — Modern image formats (WebP/AVIF retina thumbnails; originals untouched)
 - [x] Phase D — jQuery split + defer (non-blocking parse; `?v=` cache-bust)
-- [x] Phase E — Head & SEO (Open Graph + Twitter Card + canonical; View Transitions flag, off)
+- [x] Phase E — Head & SEO (Open Graph + Twitter Card + canonical)
 
 | Metric | Before | After |
 | --- | --- | --- |
@@ -94,5 +94,5 @@ Post-port perf pass; port-fidelity constraint cut loose, **measure-don't-block**
 | Head/SEO | title only | **OG + Twitter + canonical**, absolute URLs |
 | Largest per-page HTML | 13.4 KB | 13.5 KB (within 20 KB budget) |
 
-Deliberately left out: jQuery vanilla rewrite, live View Transitions (flag wired, off),
+Deliberately left out: jQuery vanilla rewrite, View Transitions,
 Lighthouse scoring (measure-don't-block — no perf gate in CI).

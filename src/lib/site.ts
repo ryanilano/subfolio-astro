@@ -32,7 +32,7 @@ const DEFAULT_SITE_CONFIG = {
   site_meta_description: "",
   /** Optional right-hand footer credit (trusted HTML from settings.yml). Empty = not rendered. */
   site_footer_credit: "",
-  /** Google Analytics code. Empty = disabled. */
+  /** Google Analytics 4 ID ("G-..."). Empty = disabled. */
   google_analytics_code: "",
   /** Copyright text. */
   site_copyright: "© Subfolio",

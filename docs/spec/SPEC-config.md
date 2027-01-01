@@ -62,7 +62,7 @@ hard-coded default (from `filebrowser.php`) and the sample value when one exists
 | 6 | `site_logo_url` | `string` | `""` | *(none in sample)* | URL/path to the site logo image. |
 | 7 | `site_logo_width` | `int` | `256` | *(none in sample)* | Rendered width of the logo in px. |
 | 8 | `site_logo_height` | `int` | `53` | *(none in sample)* | Rendered height of the logo in px. |
-| 9 | `google_analytics_code` | `string` | `""` | `"UA-XXXXXX-X"` (commented out) | Google Analytics tracking ID. When empty, GA is disabled. |
+| 9 | `google_analytics_code` | `string` | `""` | `"UA-XXXXXX-X"` (commented out) | Google Analytics tracking ID. When empty, GA is disabled. The Astro port takes a Google Analytics 4 ID (`"G-XXXXXXXXXX"`) and loads Google's current tag; a `UA-` code adds no script and prints a build warning, because Google shut that service down. |
 | 10 | `theme` | `string` | `"default"` | `"default"` | Active desktop theme directory name (under `config/themes/`). |
 | 11 | `mobile_theme` | `string` | `"mobile"` | `"mobile"` | Theme directory used when the user agent is iPhone/iPod (overrides `theme`). |
 | 12 | `directory` | `string` (path) | `$site_folder."directory"` | `"directory"` | Path to the served content directory, resolved relative to the site root. |

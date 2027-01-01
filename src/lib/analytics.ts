@@ -1,22 +1,20 @@
-/**
- * Google Analytics tracker body, ported from upstream template.php (the second
- * GA <script>). Layout.astro emits it with set:html because Astro does not
- * interpolate inside an is:inline script.
- */
+import { siteConfig } from "./site.ts";
 
 /**
- * Returns the tracker script body for a GA code, or "" when no code is set.
- * JSON.stringify quotes and escapes the code as a JS string literal; "<" becomes
- * the six-character escape backslash-u003c, so a value can never close the
- * <script> element early.
+ * Address of Google's tag script for a G- ID, or null for no script. Google shut
+ * down Universal Analytics, so a UA- code only gets a warning.
  */
-export function gaTrackerJs(code: string): string {
-  if (!code) return "";
-  const arg = JSON.stringify(String(code)).replace(/</g, "\\u003c");
-  return `
-        try {
-        var pageTracker = _gat._getTracker(${arg});
-        pageTracker._trackPageview();
-        } catch(err) {}
-      `;
+export function googleTagSrc(code: string): string | null {
+  if (!code) return null;
+  if (/^UA-/i.test(code)) {
+    console.warn(
+      `[analytics] google_analytics_code ${JSON.stringify(code)}: Google shut down Universal Analytics, ` +
+        `so no analytics script was added. Use a Google Analytics 4 ID, which starts with "G-".`,
+    );
+    return null;
+  }
+  return `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(code)}`;
 }
+
+/** Worked out once here, not in Layout.astro, which would warn on every page. */
+export const googleTag = googleTagSrc(siteConfig.google_analytics_code);

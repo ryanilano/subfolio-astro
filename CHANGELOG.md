@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- Google Analytics works again: `google_analytics_code` in `config/settings.yml` now takes a Google Analytics 4 ID (`G-...`) and loads Google's current tag instead of the retired `ga.js`. An old `UA-` code adds no script and prints a build warning.
+
 ### Removed
 
 - The top banner linking to the Subfolio-Astro docs ("Docs & source · live Subfolio-Astro demo") is gone from every page, along with its `SUBFOLIO_DEMO_BANNER` switch. The README still links to the docs, and the default footer credit (`site_footer_credit` in `config/settings.yml`) still links to the source.

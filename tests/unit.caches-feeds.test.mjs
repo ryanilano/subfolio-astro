@@ -273,3 +273,13 @@ test("a content root holding only unpublishable entries (.git, -access) sweeps n
   run("gen-oplx.mjs", { SUBFOLIO_CONTENT_DIR: dotOnly });
   assert.ok(existsSync(zip), "cache swept against a root with only .git and -access");
 });
+
+test("gen-oplx: a zip that can't be written stops the build, and the old zip is removed", () => {
+  const cache = join(tmp, "oplx-read-only");
+  const zip = join(cache, "keep.oplx.zip");
+  mkdirSync(cache);
+  writeFileSync(zip, "old zip", { mode: 0o444 }); // no strip record, so it has to be rewritten
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts/gen-oplx.mjs")], { cwd: ROOT, env: envFor({ SUBFOLIO_OPLX_CACHE: cache }), encoding: "utf8", timeout: 60_000 });
+  assert.notEqual(r.status, 0, r.stdout);
+  assert.ok(!existsSync(zip), "the old zip would still be published");
+});

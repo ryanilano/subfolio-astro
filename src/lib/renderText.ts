@@ -1,17 +1,9 @@
 /**
- * Text body rendering — ports `format::get_rendered_text()` from the PHP engine
- * (`engine/application/helpers/MY_format.php`).
- *
- * Upstream switched on a global `text_rendering` setting (none|textile|markdown),
- * auto-linked bare URLs, then rendered. All three are supported here:
- * - `markdown` — the remark/unified stack (Phase 5).
- * - `textile`  — `textile-js` (MIT), the JS port of the Textile 2 syntax that
- *   upstream's bundled PHP-Textile 2.5.1 (`vendor/classTextile.php`) implements.
- * - `none`     — escaped plain text with live links.
- *
- * Used by the `.txt` detail view (`fileHelpers.ts` → `body`) and position text
- * embeds (`listing/InlineEmbeds.astro`).
+ * Text bodies to HTML: ports `format::get_rendered_text()` from the PHP engine
+ * (`engine/application/helpers/MY_format.php`). Used by the `.txt` detail view
+ * and by position text embeds. Engines and policy: docs/spec/SPEC-config.md 2a.
  */
+import type { Element, ElementContent, Root, Text } from "hast";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
@@ -23,58 +15,47 @@ import textile from "textile-js";
 
 export type Renderer = "none" | "textile" | "markdown";
 
-/**
- * Markdown → HTML. GFM (incl. bare-URL autolinking, mirroring PHP
- * `auto_link_urls`), smart typography, and raw-HTML passthrough (the fixture
- * embeds inline `<pre><code>`), built once and reused across calls.
- */
+// Raw HTML passes through: these are the site author's own files, trusted as in the PHP app.
 const markdownProcessor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkSmartypants)
-  // allowDangerousHtml + rehype-raw: user-authored bodies may contain inline
-  // HTML, which the legacy engine passed through. This content is trusted (it's
-  // the site author's own files on disk), same trust model as the PHP app.
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeStringify);
 
-const HTML_ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
-}
-
-/** Auto-link bare http(s) URLs, mirroring PHP `text::auto_link_urls($text, '_blank')`. */
-function autoLinkUrls(escaped: string): string {
-  return escaped.replace(
-    /\bhttps?:\/\/[^\s<]+[^\s<.,!?)]/g,
-    (url) => `<a href="${url}" target="_blank">${url}</a>`,
-  );
+/** Escaped text, blank lines as paragraphs, bare http(s) URLs linked. */
+function renderPlain(raw: string): string {
+  const body = raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+    .replace(/\bhttps?:\/\/[^\s<]+[^\s<.,!?)]/g, '<a href="$&" target="_blank">$&</a>')
+    .replace(/\n{2,}/g, "</p>\n<p>")
+    .replace(/\n/g, "<br>\n");
+  return `<p>${body}</p>`;
 }
 
 // --- Textile ------------------------------------------------------------------
 
-/** Just enough of the hast node shape for the text walk below. */
-type HastNode = {
-  type: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-};
+/**
+ * What the PHP rules may do to a text: everything, no links (inside a link), or
+ * nothing (code and raw text). An element not listed keeps its parent's.
+ */
+type Place = "prose" | "unlinked" | "literal";
 
-/** Elements whose text keeps its literal characters: code and raw text. */
-const NO_GLYPHS = new Set(["pre", "code", "script", "style", "textarea"]);
-
-/** Elements whose text is never auto-linked: existing links, code, raw text. */
-const NO_AUTOLINK = new Set(["a", "pre", "code", "kbd", "samp", "script", "style", "textarea"]);
+const PLACE_INSIDE = new Map<string, Place>([
+  ["a", "unlinked"],
+  ["kbd", "unlinked"],
+  ["samp", "unlinked"],
+  ["pre", "literal"],
+  ["code", "literal"],
+  ["script", "literal"],
+  ["style", "literal"],
+  ["textarea", "literal"],
+]);
 
 /** One Unicode word character, as PHP-Textile's `$wrd` snippet matches it. */
 const WRD = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
@@ -112,19 +93,13 @@ const PHP_GLYPH_GAPS: [RegExp, string][] = [
   [/[([]\+\/-[\])]/g, "±"],
 ];
 
-function phpGlyphGaps(value: string): string {
-  let out = value;
-  for (const [pattern, replacement] of PHP_GLYPH_GAPS) out = out.replace(pattern, replacement);
-  return out;
-}
-
 /**
  * A bare URL in body text. Same schemes as upstream `text::auto_link_urls`
  * (http/https/ftp/ftps). The last character can't be closing punctuation, a
  * quote, or a Textile phrase marker, so "see http://x.com." links
- * `http://x.com` and `*http://x.com*` stays bold.
+ * `http://x.com` and `*http://x.com*` stays bold. One group, so split() keeps it.
  */
-const BARE_URL = /\b(?:https?|ftps?):\/\/[^\s<>"“”‘’]*[^\s<>"“”‘’'.,;:!?)\]*_@+^~%=|-]/g;
+const BARE_URL = /(\b(?:https?|ftps?):\/\/[^\s<>"“”‘’]*[^\s<>"“”‘’'.,;:!?)\]*_@+^~%=|-])/;
 
 /**
  * A bare URL Textile doesn't own. Skipped when it follows `:` (the target of
@@ -138,27 +113,11 @@ const PROTECTED_URL = new RegExp(`(?<![:!=)}\\]]|![<>=])${BARE_URL.source}`, "g"
 const ARROW = /(?<!-)->/g;
 
 /**
- * Placeholder for text set aside from textile-js: an index between two Private
- * Use Area characters, which no textile-js rule matches. Built with
- * fromCharCode so the source holds no invisible characters.
+ * Stands in for text set aside from textile-js: an index into the set-aside
+ * pieces, between two Private Use Area characters no textile-js rule matches.
  */
-const TOKEN_OPEN = String.fromCharCode(0xe000);
-const TOKEN_CLOSE = String.fromCharCode(0xe001);
-const TOKEN = new RegExp(`${TOKEN_OPEN}(\\d+)${TOKEN_CLOSE}`, "g");
-const BOM = new RegExp(`^${String.fromCharCode(0xfeff)}`);
-
-/** A set-aside piece of source: a bare URL (linked later) or literal text. */
-type Piece = { text: string; url: boolean };
-
-/** Swap bare URLs and `->` for placeholders before Textile runs. */
-function setAside(source: string): { text: string; pieces: Piece[] } {
-  const pieces: Piece[] = [];
-  const hold = (text: string, url: boolean) => `${TOKEN_OPEN}${pieces.push({ text, url }) - 1}${TOKEN_CLOSE}`;
-  const text = source
-    .replace(PROTECTED_URL, (url) => hold(url, true))
-    .replace(ARROW, (arrow) => hold(arrow, false));
-  return { text, pieces };
-}
+const TOKEN = /\uE000(\d+)\uE001/g;
+const token = (index: number | string): string => `\uE000${index}\uE001`;
 
 /**
  * HTML5 block elements textile-js 2.1.1 doesn't know. Its `allowedBlocktags`
@@ -195,61 +154,54 @@ const HTML5_BLOCK_START = new RegExp(
 );
 
 /**
- * Where the element opened at `from` closes: the end of its matching close tag,
- * counting nested tags of the same name, outside comments, pre, code and
- * notextile. -1 if it never closes; that block is left as it was, and parse5
- * tidies it later. `<section />` counts as an opener, as browsers parse it.
- * Also -1 when a `<pre>`, `<code>` or `<notextile>` inside opens and never
- * closes before this block does: wrapped in `<notextile>`, that open tag makes
- * textile-js drop everything after the wrapper, so the block is left as it was.
+ * The element that opens at `start` (after any indent), up to its matching close
+ * tag, counting nested tags of the same name. `<section />` counts as an opener,
+ * as browsers parse it. "" when it never closes, and "" when a `<pre>`, `<code>`
+ * or `<notextile>` inside is still open at our close tag: wrapped in
+ * `<notextile>`, that open tag makes textile-js drop everything after it.
  */
-function matchingCloseEnd(source: string, tag: string, from: number): number {
-  // Like LITERAL_HTML, but a pre/code/notextile only closes with its own name
-  // (`<pre>a</code>` is not closed). It is tried first, so the `open`
-  // alternative only matches an opener it could not close.
-  const literal = "<!--[\\s\\S]*?-->|<(?<lit>pre|code|notextile)(?=[\\s>])[^>]*>[\\s\\S]*?<\\/\\k<lit>\\s*>";
+function elementAt(source: string, tag: string, start: number): string {
+  const closes = `<\\/${tag}(?=[\\s>])`;
+  // A literal region closes with its own name (`<pre>a</code>` is not closed) and
+  // before our close tag. It is tried first, so `open` only matches one that doesn't.
+  const literal =
+    "<!--[\\s\\S]*?-->|" +
+    `<(pre|code|notextile)(?=[\\s>])(?:(?!${closes})[^>])*>(?:(?!${closes})[\\s\\S])*?<\\/\\1\\s*>`;
   const tags = new RegExp(
-    `${literal}|<(?<open>pre|code|notextile)(?=[\\s>])|<(?<close>\\/?)${tag}(?=[\\s/>])[^>]*>`,
+    `${literal}|(?<open><(?:pre|code|notextile)(?=[\\s>]))|<(?<close>\\/?)${tag}(?=[\\s/>])[^>]*>`,
     "gi",
   );
-  // A pre/code/notextile "closed" only by a closer past this block's own close
-  // tag (a later section's </pre>) is really unclosed here.
-  const closeTag = new RegExp(`<\\/${tag}(?=[\\s>])`, "i");
-  tags.lastIndex = from;
+  const rest = source.slice(start);
   let depth = 0;
-  for (let m = tags.exec(source); m; m = tags.exec(source)) {
-    if (m.groups?.open) return -1; // an unclosed pre/code/notextile: leave the block as it was
-    if (m.groups?.lit && closeTag.test(m[0])) return -1; // it only closes past our own close tag
-    if (m.groups?.close === undefined) continue; // a closed literal region
-    depth += m.groups.close ? -1 : 1;
-    if (depth === 0) return m.index + m[0].length;
+  for (const match of rest.matchAll(tags)) {
+    const { open, close } = match.groups ?? {};
+    if (open) return "";
+    if (close === undefined) continue; // a literal region
+    depth += close ? -1 : 1;
+    if (depth === 0) return rest.slice(0, match.index + match[0].length);
   }
-  return -1;
+  return "";
 }
 
-/** Plain lowercase text textile-js leaves alone: the paragraph `wrapsCleanly` looks for. */
-const SENTINEL = "zqxwrapsentinel";
-
-/** How often "notextile" appears in a string, any case. More in the output than in the input means a wrapper leaked. */
+/** How often "notextile" appears, any case. More in the output than in the input means a wrapper leaked. */
 const countNotextile = (s: string): number => s.match(/notextile/gi)?.length ?? 0;
 
 /**
- * True when textile-js takes `<notextile>block</notextile>` as one block and
- * still renders the paragraph after it. textile-js reads a `<notextile>` block
- * until every tag opened inside it is closed (its void-tag list is short), so
- * an open `<p>`, `<li>`, `<span>` or `<figcaption>`, a `<source>`, or a
- * self-closed `<code/>` makes it swallow the rest of the file. textile-js
- * itself is the judge here, so every such case is caught, not only the ones
- * listed. It also fails when the wrapper itself shows up as text. A block that
- * fails, or that holds a `<notextile>` tag of its own, is left as it was.
+ * True for a block that needs the wrapper and survives it. A block on one line
+ * doesn't need it: textile-js renders that as HTML, with Textile inside.
+ * textile-js reads a `<notextile>` block until every tag opened inside it is
+ * closed (its void-tag list is short), so an open `<p>`, `<li>` or `<span>`, a
+ * `<source>`, or a self-closed `<code/>` makes it swallow the rest of the file.
+ * textile-js itself is the judge here: does the paragraph after the block render?
  */
 function wrapsCleanly(block: string): boolean {
-  if (/<\/?notextile/i.test(block)) return false;
+  if (!/[\r\n]/.test(block) || /<\/?notextile/i.test(block)) return false;
+  const after = "zqxwrapsentinel";
   try {
-    const html: string = textile(`<notextile>${block}</notextile>\n\n${SENTINEL}`);
-    return html.trimEnd().endsWith(`<p>${SENTINEL}</p>`) && countNotextile(html) <= countNotextile(block);
+    const html = textile(`<notextile>${block}</notextile>\n\n${after}`);
+    return html.trimEnd().endsWith(`<p>${after}</p>`) && countNotextile(html) <= countNotextile(block);
   } catch {
-    return false;
+    return false; // left unwrapped, as any other block textile-js can't take
   }
 }
 
@@ -261,133 +213,100 @@ function wrapsCleanly(block: string): boolean {
  * not work: a `<div>` nested inside then closes the renamed outer block early
  * in textile-js's phrase pass.
  */
-function passHtml5Blocks(source: string): string {
+function wrapHtml5Blocks(source: string): string {
   let out = "";
-  let last = 0;
+  let done = 0;
   HTML5_BLOCK_START.lastIndex = 0;
   for (let m = HTML5_BLOCK_START.exec(source); m; m = HTML5_BLOCK_START.exec(source)) {
     const tag = m.groups?.tag;
-    if (!tag) continue; // a literal region or an extended block: leave it
-    // m.index is the start of the line: textile-js only sees <notextile> there,
-    // so any indent goes inside the wrapper.
-    const end = matchingCloseEnd(source, tag, m.index + m[0].indexOf("<"));
-    if (end < 0) continue;
-    const block = source.slice(m.index, end);
-    // A block on one line already renders as HTML on main, with Textile inside
-    // it (*bold*, links, curly quotes), so it is left to textile-js. Only a
-    // block that spans lines is escaped and split, and needs the wrapper.
-    if (!/[\r\n]/.test(block) || !wrapsCleanly(block)) continue;
-    // textile-js only takes a block <notextile> when nothing follows it on the
-    // line; anything that does ("</section> <!-- end -->") starts a new line.
-    const tail = /^[ \t]*(?:\r?\n|$)/.test(source.slice(end)) ? "" : "\n";
-    out += `${source.slice(last, m.index)}<notextile>${source.slice(m.index, end)}</notextile>${tail}`;
-    last = end;
-    HTML5_BLOCK_START.lastIndex = end;
+    const block = tag ? elementAt(source, tag, m.index) : "";
+    if (!wrapsCleanly(block)) continue;
+    // The indent goes inside the wrapper: textile-js only sees <notextile> at the
+    // start of a line, and only as a block when nothing follows it on its line.
+    out += `${source.slice(done, m.index)}<notextile>${block}</notextile>`;
+    done = m.index + block.length;
+    if (!/^[ \t]*(?:\r?\n|$)/.test(source.slice(done))) out += "\n";
+    HTML5_BLOCK_START.lastIndex = done;
   }
-  return out + source.slice(last);
-}
-
-/** Put the original text back into a string (attribute values, comments). */
-function restore(value: string, pieces: Piece[]): string {
-  return value.replace(TOKEN, (token, i: string) => pieces[Number(i)]?.text ?? token);
-}
-
-function anchorFor(url: string): HastNode {
-  return {
-    type: "element",
-    tagName: "a",
-    properties: { href: url, target: "_blank" },
-    children: [{ type: "text", value: url }],
-  };
-}
-
-/** Split one text run into text + `<a target="_blank">` nodes. */
-function linkifyText(value: string): HastNode[] {
-  const out: HastNode[] = [];
-  let last = 0;
-  for (const match of value.matchAll(BARE_URL)) {
-    const url = match[0];
-    const at = match.index ?? 0;
-    if (at > last) out.push({ type: "text", value: value.slice(last, at) });
-    out.push(anchorFor(url));
-    last = at + url.length;
-  }
-  if (out.length === 0) return [{ type: "text", value }];
-  if (last < value.length) out.push({ type: "text", value: value.slice(last) });
-  return out;
+  return out + source.slice(done);
 }
 
 /**
- * One text node → nodes. Placeholders go back as typed: a URL becomes a link
- * (plain text where links aren't allowed), `->` stays `->`. The text between
- * them gets the PHP glyph rules and, as a fallback, links for any bare URL
- * that wasn't set aside.
+ * textile-js, with HTML5 blocks wrapped. A wrapper it didn't take as a block
+ * (one that landed inside a bc.. or <pre> block, say) shows up in the page as
+ * text; then render without wrappers. Compared with that render, so the word
+ * in the author's own text doesn't count.
  */
-function renderTextValue(value: string, pieces: Piece[], glyphs: boolean, links: boolean): HastNode[] {
-  const out: HastNode[] = [];
-  const pushText = (text: string) => {
-    if (!text) return;
-    const styled = glyphs ? phpGlyphGaps(text) : text;
-    if (links) out.push(...linkifyText(styled));
-    else out.push({ type: "text", value: styled });
-  };
-  let last = 0;
-  for (const match of value.matchAll(TOKEN)) {
-    const at = match.index ?? 0;
-    pushText(value.slice(last, at));
-    const piece = pieces[Number(match[1])];
-    if (!piece) out.push({ type: "text", value: match[0] });
-    else if (piece.url && links) out.push(anchorFor(piece.text));
-    else out.push({ type: "text", value: piece.text });
-    last = at + match[0].length;
-  }
-  pushText(value.slice(last));
-  return out;
+function textileToHtml(source: string): string {
+  const wrapped = textile(wrapHtml5Blocks(source));
+  if (countNotextile(wrapped) === 0) return wrapped;
+  const plain = textile(source);
+  return countNotextile(wrapped) > countNotextile(plain) ? plain : wrapped;
+}
+
+const textNode = (value: string): Text => ({ type: "text", value });
+
+const linkNode = (url: string): Element => ({
+  type: "element",
+  tagName: "a",
+  properties: { href: url, target: "_blank" },
+  children: [textNode(url)],
+});
+
+/** Put the set-aside text back into an attribute value or a comment. */
+function restore(value: string, pieces: string[]): string {
+  return value.replace(TOKEN, (found, index: string) => pieces[Number(index)] ?? found);
+}
+
+type Property = Element["properties"][string];
+
+function restoreProperty(value: Property, pieces: string[]): Property {
+  if (typeof value === "string") return restore(value, pieces);
+  return Array.isArray(value) ? value.map((v) => (typeof v === "string" ? restore(v, pieces) : v)) : value;
 }
 
 /**
- * Walk the tree once: put set-aside text back everywhere (text, attributes,
- * comments), apply the PHP glyph rules outside NO_GLYPHS, and link URLs
- * outside NO_AUTOLINK.
+ * One text node as nodes. Set-aside text goes back as typed, URLs as links where
+ * links are allowed. The text between gets the PHP glyph rules, then links for
+ * any URL that wasn't set aside. The odd parts of a split() are the matches.
  */
-function transformText(node: HastNode, pieces: Piece[], glyphs: boolean, links: boolean): void {
-  if (!node.children) return;
-  const next: HastNode[] = [];
-  for (const child of node.children) {
-    if (child.type === "text") {
-      next.push(...renderTextValue(child.value ?? "", pieces, glyphs, links));
-      continue;
-    }
-    if (child.type === "comment" && child.value) {
-      child.value = restore(child.value, pieces);
-    }
-    if (child.properties) {
-      for (const [key, prop] of Object.entries(child.properties)) {
-        if (typeof prop === "string") child.properties[key] = restore(prop, pieces);
-        else if (Array.isArray(prop)) {
-          child.properties[key] = prop.map((p) => (typeof p === "string" ? restore(p, pieces) : p));
-        }
+function finishText(value: string, pieces: string[], place: Place): ElementContent[] {
+  const node = (part: string) => (place === "prose" && BARE_URL.test(part) ? linkNode(part) : textNode(part));
+  return value.split(TOKEN).flatMap((part, i) => {
+    if (i % 2 === 1) return node(pieces[Number(part)] ?? token(part));
+    if (place === "literal") return textNode(part);
+    return PHP_GLYPH_GAPS.reduce((text, [from, to]) => text.replace(from, to), part).split(BARE_URL).map(node);
+  });
+}
+
+/** textile-js's tree with the set-aside text put back and the PHP rules applied. */
+function finish(nodes: ElementContent[], pieces: string[], place: Place): ElementContent[] {
+  return nodes.flatMap((node): ElementContent | ElementContent[] => {
+    switch (node.type) {
+      case "text":
+        return finishText(node.value, pieces, place);
+      case "comment":
+        return { ...node, value: restore(node.value, pieces) };
+      case "raw":
+        return node;
+      case "element": {
+        const inside = place === "literal" ? place : (PLACE_INSIDE.get(node.tagName) ?? place);
+        const properties = Object.entries(node.properties).map(([name, value]): [string, Property] => [
+          name,
+          restoreProperty(value, pieces),
+        ]);
+        return { ...node, properties: Object.fromEntries(properties), children: finish(node.children, pieces, inside) };
       }
     }
-    const tag = child.type === "element" ? (child.tagName ?? "") : "";
-    transformText(child, pieces, glyphs && !NO_GLYPHS.has(tag), links && !NO_AUTOLINK.has(tag));
-    next.push(child);
-  }
-  node.children = next;
+  });
 }
 
-/**
- * Textile HTML → parsed (parse5, via rehype-raw) → serialized.
- * Re-parsing applies the markdown path's raw-HTML policy: block HTML in the
- * source passes through (trusted author content) but comes out well-formed, so
- * an unclosed tag in one text file can't swallow the rest of the page.
- */
+// Parsing the HTML again makes it well-formed, as on the markdown path: an
+// unclosed tag in one text file can't swallow the rest of the page.
 const textileHtmlProcessor = unified().use(rehypeRaw).use(rehypeStringify);
 
-type HtmlTree = Parameters<typeof textileHtmlProcessor.runSync>[0];
-
 /**
- * Textile, with bare URLs set aside before it runs and linked after.
+ * Textile, with bare URLs and `->` set aside before it runs and put back after.
  *
  * Upstream ran `text::auto_link_urls()` on the raw source BEFORE Textile
  * (`MY_format.php:52`). That kept URLs away from Textile's typography, but it
@@ -397,63 +316,32 @@ type HtmlTree = Parameters<typeof textileHtmlProcessor.runSync>[0];
  * URL stays as typed, and Textile links and images still work.
  */
 function renderTextile(raw: string): string {
-  // Upstream PHP-Textile's cleanWhiteSpace() strips a UTF-8 byte-order mark;
-  // textile-js doesn't, and a BOM in front of `h1.` stops it being a heading.
-  // Trailing blank lines are trimmed: textile-js turns them into an empty <p>.
-  const source = raw.replace(BOM, "").trimEnd();
-  const { text, pieces } = setAside(source);
+  // textile-js reads a byte-order mark before `h1.` as text, and trailing blank lines as an empty <p>.
+  const source = raw.replace(/^\uFEFF/, "").trimEnd();
+  const pieces: string[] = [];
+  const setAside = (piece: string): string => token(pieces.push(piece) - 1);
   let html: string;
   try {
-    html = textile(passHtml5Blocks(text));
-    // A wrapper textile-js didn't take as a block (one that landed inside a
-    // bc.. or <pre> block, say) shows up in the page as text. Compared with a
-    // render without the wrappers, so the word in the author's own text
-    // doesn't count: if the wrappers added any, render without them, as
-    // before the HTML5 fix.
-    if (countNotextile(html) > 0) {
-      const plain: string = textile(text);
-      if (countNotextile(html) > countNotextile(plain)) html = plain;
-    }
+    html = textileToHtml(source.replace(PROTECTED_URL, setAside).replace(ARROW, setAside));
   } catch (err) {
-    // Lenient like the rest of the loader: one bad file must not fail the build.
-    // Loud, never silent: say which text fell back.
-    console.warn(
-      `[renderText] Textile failed (${(err as Error).message}); rendering this text as plain text: ` +
-        JSON.stringify(source.slice(0, 60)),
-    );
-    return renderText(raw, "none");
+    // Lenient like the loader: one bad file must not fail the build, but say which text fell back.
+    console.warn(`[renderText] Textile failed (${String(err)}); rendering this text as plain text: ${JSON.stringify(source.slice(0, 60))}`);
+    return renderPlain(raw);
   }
-  // A root holding one raw node is how remark-rehype hands raw HTML to rehype-raw.
-  const rawTree = { type: "root", children: [{ type: "raw", value: html }] } as unknown as HtmlTree;
-  const tree = textileHtmlProcessor.runSync(rawTree);
-  transformText(tree as unknown as HastNode, pieces, true, true);
+  const tree: Root = textileHtmlProcessor.runSync({ type: "root", children: [{ type: "raw", value: html }] });
+  // A fragment never holds a doctype; the filter is for the types.
+  tree.children = finish(tree.children.filter((node) => node.type !== "doctype"), pieces, "prose");
   return textileHtmlProcessor.stringify(tree);
 }
 
-/**
- * Render a raw text body to HTML per the configured renderer.
- * - `markdown`: full GFM pipeline.
- * - `textile`: Textile 2 (headings, p., bq., lists, phrase markup, links,
- *   images, line breaks, block HTML). Unknown syntax stays as literal text.
- * - `none`: escape + auto-link + paragraph-wrap (plain text, links live).
- */
+const RENDER: Record<Renderer, (raw: string) => string> = {
+  none: renderPlain,
+  textile: renderTextile,
+  markdown: (raw) => String(markdownProcessor.processSync(raw)),
+};
+
+/** Render a raw text body to HTML. An empty one renders nothing. */
 export function renderText(raw: string, renderer: Renderer): string {
-  if (!raw || !raw.trim()) return "";
-
-  if (renderer === "markdown") {
-    return String(markdownProcessor.processSync(raw));
-  }
-
-  if (renderer === "textile") {
-    return renderTextile(raw);
-  }
-
-  // Never fall through to plain text for a value that isn't `none`; the setting
-  // is validated in src/lib/textRendering.ts, so this only catches a bad caller.
-  if (renderer !== "none") {
-    throw new Error(`renderText: unknown renderer ${JSON.stringify(renderer)}`);
-  }
-
-  // `none`: plain text, escaped, bare URLs linked.
-  return `<p>${autoLinkUrls(escapeHtml(raw)).replace(/\n{2,}/g, "</p>\n<p>").replace(/\n/g, "<br>\n")}</p>`;
+  if (!Object.hasOwn(RENDER, renderer)) throw new Error(`renderText: unknown renderer ${JSON.stringify(renderer)}`);
+  return raw.trim() ? RENDER[renderer](raw) : "";
 }

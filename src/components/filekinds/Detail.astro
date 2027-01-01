@@ -1,11 +1,11 @@
 ---
 /** A file's detail page: its view, then the info box that display_info adds. */
+import FeedList from "../FeedList.astro";
 import DownloadBox from "./DownloadBox.astro";
 import HideableDownloadBox from "./HideableDownloadBox.astro";
 import Img from "./Img.astro";
 import LinkBox from "./LinkBox.astro";
 import Media from "./Media.astro";
-import Rss from "./Rss.astro";
 import type { FileViewData } from "../../lib/fileHelpers.ts";
 
 interface Props {
@@ -27,7 +27,7 @@ const { file } = Astro.props;
       case "txt":
         return <div class="standard_paragraph" set:html={file.html} />;
       case "rss":
-        return <Rss file={file} />;
+        return <FeedList items={file.items} />;
       case "media":
         return <Media file={file} />;
     }

@@ -7,6 +7,7 @@ import { textRenderer } from "../../lib/textRendering.ts";
 import { imageMetaFor } from "../../lib/imageMeta.ts";
 import { embedVariantsFor } from "../../lib/embedVariants.ts";
 import type { Embed } from "../../loaders/schema.ts";
+import FeedList from "../FeedList.astro";
 import Sources from "./Sources.astro";
 
 interface Props {
@@ -68,14 +69,4 @@ const EMBED_SIZES = "(max-width: 639px) calc(100vw - 40px), calc(100vw - 60px)";
   </div>
 )}
 
-{feeds.map((feed) => (
-  <ul class="rss">
-    {rssItemsFor(feed.feedurl, feed.count).map((item) => (
-      <li class="standard_paragraph item">
-        <h4>{item.title}</h4>
-        <p>{item.description}</p>
-        {item.link && <p><a target="_blank" rel="noopener noreferrer" href={item.link}>Read more</a></p>}
-      </li>
-    ))}
-  </ul>
-))}
+{feeds.map((feed) => <FeedList items={rssItemsFor(feed.feedurl, feed.count)} />)}

@@ -1,0 +1,36 @@
+---
+/** A file's detail page: its view, then the info box that display_info adds. */
+import DownloadBox from "./DownloadBox.astro";
+import HideableDownloadBox from "./HideableDownloadBox.astro";
+import Img from "./Img.astro";
+import LinkBox from "./LinkBox.astro";
+import Media from "./Media.astro";
+import Rss from "./Rss.astro";
+import type { FileViewData } from "../../lib/fileHelpers.ts";
+
+interface Props {
+  file: FileViewData;
+}
+
+const { file } = Astro.props;
+---
+
+{
+  (() => {
+    switch (file.view) {
+      case "download":
+        return <DownloadBox file={file} />;
+      case "link":
+        return <LinkBox file={file} />;
+      case "img":
+        return <Img file={file} />;
+      case "txt":
+        return <div class="standard_paragraph" set:html={file.html} />;
+      case "rss":
+        return <Rss file={file} />;
+      case "media":
+        return <Media file={file} />;
+    }
+  })()
+}
+{"info" in file && <>{" "}{file.info && <HideableDownloadBox file={file.info} />}</>}

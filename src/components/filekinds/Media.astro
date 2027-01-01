@@ -1,0 +1,22 @@
+---
+/**
+ * Sound and video view: upstream snd.php and vid.php, but with real <audio> and
+ * <video> elements. PHP's QuickTime <embed> plays in no current browser, so parity
+ * with it gives way here.
+ */
+import type { FileViewData } from "../../lib/fileHelpers.ts";
+
+interface Props {
+  file: FileViewData<"media">;
+}
+
+const { tag, url, name } = Astro.props.file;
+---
+
+<div>
+  {tag === "audio" ? (
+    <audio src={url} controls preload="metadata" aria-label={`Audio: ${name}`} style="max-width: 100%;"></audio>
+  ) : (
+    <video src={url} controls playsinline preload="metadata" aria-label={`Video: ${name}`}></video>
+  )}
+</div>

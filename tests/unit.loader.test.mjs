@@ -5,10 +5,11 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { plan } from "../src/lib/routing.ts";
 import { subfolioLoader } from "../src/loaders/index.ts";
 
@@ -47,4 +48,18 @@ test("a .slide folder opens at its first file with a page, or stays a listing", 
   const pages = new Map(plan([...entries.values()]).map(({ rel, page }) => [rel, page]));
   assert.deepEqual(pages.get("show.slide"), { page: "redirect", to: "/show.slide/3.txt" });
   assert.equal(pages.get("links.slide").page, "listing");
+});
+
+test("a feature image outside the content folder has no size, one inside does", async () => {
+  const png = await sharp({ create: { width: 7, height: 5, channels: 3, background: "red" } }).png().toBuffer();
+  writeFileSync(join(tmp, "outside.png"), png);
+  mkdirSync(join(tmp, "features", "work"), { recursive: true });
+  symlinkSync("../../outside.png", join(tmp, "features", "work", "escape.png"));
+  const entries = await load("features", {
+    "shared/in.png": png,
+    "work/1.ftr": "image: ../shared/in.png",
+    "work/2.ftr": "image: ../../outside.png",
+    "work/3.ftr": "image: escape.png",
+  });
+  assert.deepEqual(entries.get("work").features.map((f) => f.imageWidth), [7, undefined, undefined]);
 });

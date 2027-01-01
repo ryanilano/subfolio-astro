@@ -28,6 +28,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - "Collapse Header" works again: it hides the logo row, opens it again, and the choice lasts from page to page. The link asked the script for a behaviour that does not exist, and it lacked the class the theme styles. It now has the PHP page's id, class and behaviour name, so the small grey handle under the header shows; before, the link was there but invisible. Screen readers hear whether the header is open, and the hidden logo no longer takes the keyboard focus. The handle is a darker grey than in the PHP version, whose grey was too faint to see well: it is now 3:1 on the background, the WCAG AA minimum for a control.
 - A file deleted from an `.oplx` folder no longer stays in the published zip when the build reuses its cache. The zip is now rebuilt when a file in the folder is added or deleted, or when its name, size or date changes, also to an older date.
 - A `.slide` folder whose first item is a `.link` or `.pop` no longer sends visitors to a missing page. Its listing row, redirect and breadcrumb now all open the first file that has a page; with none, the folder shows its normal listing and its row links there.
+- A feature card's `image:` that leads out of the content folder, with `../` or through a link, is no longer opened for its size. The card uses the size in the `.ftr`, and the build goes on.
 
 ## [1.0.0] - 2026-11-28
 

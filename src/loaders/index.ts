@@ -95,7 +95,7 @@ async function readFolder(relDir: string, children: TreeEntry[], { tree, kinds }
     files: listed.filter((c) => !c.isDir).map((c) => ({ ...childFile(c, kinds), ...infos.get(c.name) })),
     embeds: collectEmbeds(withRole("embed"), { contentRoot: tree.root, kinds }),
     features: await Promise.all(
-      features.map(async (f) => ({ ...f, ...(f.image && (await imageSize(join(tree.root, relDir, f.image)))) })),
+      features.map(async (f) => ({ ...f, ...(f.image && (await imageSize(join(relDir, f.image), tree))) })),
     ),
     related: withRole("shortcut").map((c) => parseCut(readYaml(c.absPath), relDir)),
     access: access === null ? null : accessRules.parse(parseSubfolioYaml(access)),
@@ -129,8 +129,10 @@ function childFile({ name, absPath }: TreeEntry, kinds: FileKind[]): ChildFile {
   }
 }
 
-/** An image that can't be read has no size; the card then uses the one in the .ftr. */
-async function imageSize(absPath: string) {
+/** An image that can't be read, or lies outside the content folder, has no size; the card then uses the one in the .ftr. */
+async function imageSize(relPath: string, tree: ContentTree) {
+  const absPath = tree.resolveFile(relPath);
+  if (absPath === null) return {};
   try {
     const { width, height } = await sharp(absPath).metadata();
     return { imageWidth: width, imageHeight: height };

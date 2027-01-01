@@ -103,8 +103,6 @@ export const folderEntrySchema = z.object({
 
 export type FolderEntry = z.infer<typeof folderEntrySchema>;
 export type ChildFile = z.infer<typeof childFile>;
-/** A file with its own page. */
-export type DetailFile = Extract<ChildFile, { enhancer: null | "rss" }>;
 export type ChildFolder = z.infer<typeof childFolder>;
 export type Embed = z.infer<typeof embed>;
 export type Feature = z.infer<typeof feature>;

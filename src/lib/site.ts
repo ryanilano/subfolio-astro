@@ -5,7 +5,7 @@
  *
  * Accepted in those files but read by nothing: site_root, text_rendering
  * (SUBFOLIO_TEXT_RENDERING decides), thumbnail_max_filesize, default_sort,
- * default_sort_order, display_send_page, display_tiny_url, hide_locked_folders.
+ * default_sort_order, display_file_extensions, display_send_page, display_tiny_url, hide_locked_folders.
  */
 import { asNumber, asString } from "../loaders/yaml.ts";
 import { loadSettings, loadThemeOptions, THEME_DEFAULT } from "../loaders/settings.ts";
@@ -102,7 +102,6 @@ export const defaultOptions = {
   thumbnail_height: asNumber(options.thumbnail_height, 240),
   replace_underscore_space: bool(options.replace_underscore_space, true),
   replace_dash_space: bool(options.replace_dash_space, true),
-  display_file_extensions: bool(options.display_file_extensions, true),
   display_file_names_in_gallery: bool(options.display_file_names_in_gallery, true),
 
   listing_mode: LISTING_MODES.find((mode) => mode === asString(options.listing_mode)) ?? "list",
@@ -124,8 +123,6 @@ export const defaultOptions = {
   display_copyright: bool(options.display_copyright, true),
   display_info: bool(options.display_info, true),
 };
-
-export type Options = typeof defaultOptions;
 
 const location: StripMode | null = parseStrictBool("strip_location", settings.strip_location, true)
   ? "location"

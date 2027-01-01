@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Google Analytics works again: `google_analytics_code` in `config/settings.yml` now takes a Google Analytics 4 ID (`G-...`) and loads Google's current tag instead of the retired `ga.js`. An old `UA-` code adds no script and prints a build warning.
 - An unknown `listing_mode` (a typo) now gives the plain list. Before, it gave a list with a CSS class no theme styles.
+- An image the thumbnail step can't read is now named in the build log, with the reason. Before, it was only counted.
 
 ### Removed
 
@@ -21,6 +22,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Dot-prefixed and `-access` files and folders under `public/` (a `.gitignore` in a mirrored folder, a `.DS_Store`, a `-access` file) no longer ship: Astro copies `public/` untouched, so the build now removes every such path from `dist/` after it finishes, keeping the root `/.well-known/` and `/.nojekyll`.
 - The ryanilano theme's favicon pointed at `/config/themes/default/images/favicon.ico`, a PHP-engine path the port never serves, so every page asked for a missing file. It now uses `/images/favicon.ico` from `public/`, like the default theme.
+- Replacing an image no longer leaves the old picture's larger thumbnail sizes in the cache, where the page could still offer them.
 
 ## [1.0.0] - 2026-11-28
 

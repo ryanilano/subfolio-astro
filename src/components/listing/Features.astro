@@ -1,81 +1,53 @@
 ---
-/**
- * Feature cards listing view — ported from upstream pages/listing/features.php.
- *
- * Consumes entry.features (Feature[]). Renders a grid of feature cards, each
- * with an optional thumbnail image and optional title/description.
- *
- * Wave component C14 — ported on port/listing-features.
- */
-import { assetUrl } from "../../lib/routing.ts";
-import type { Feature } from "../../loaders/schema.ts";
+/** Cards made by .ftr files (upstream pages/listing/features.php). */
+import { assetUrl, childPath } from "../../lib/routing.ts";
+import type { Feature, FolderEntry } from "../../loaders/schema.ts";
 
 interface Props {
-  features: Feature[];
-  /** Folder path relative to content root, for resolving image URLs. */
-  folderPath: string;
+  entry: FolderEntry;
 }
 
-const { features, folderPath } = Astro.props;
+const { entry } = Astro.props;
+
+/** Upstream sets a hard height, which cuts off the description; a minimum lets the card grow. */
+function cardStyle({ width, height }: Feature): string | undefined {
+  const rules = [
+    width !== undefined && `width: ${width}px;`,
+    height !== undefined && `min-height: ${height}px;`,
+  ].filter(Boolean);
+  return rules.join(" ") || undefined;
+}
+
+function hasText({ title, description }: Feature): boolean {
+  return Boolean(title) || Boolean(description);
+}
 ---
 
-{
-  features.length > 0 && (
-    <div id="features">
-      <ul>
-        {features.map((feature) => {
-          // Inline style for anchor: width + height from .ftr.
-          // Deviation from upstream (which emits a hard `height`): we emit
-          // `min-height` so the .ftr-declared size is a floor, not a cap. With
-          // box-sizing:border-box the 20px padding leaves only height-40px of
-          // content area, so image + title + description routinely overflow the
-          // declared box and `overflow:hidden` clips the description. min-height
-          // lets the card grow to fit; nothing is clipped.
-          const styleParts: string[] = [];
-          if (feature.width != null) styleParts.push(`width: ${feature.width}px;`);
-          if (feature.height != null) styleParts.push(`min-height: ${feature.height}px;`);
-          const style = styleParts.length > 0 ? styleParts.join(" ") : "";
-
-          // Target attribute
-          const target = feature.target != null ? feature.target : "";
-
-          // Image URL: mirrors PHP $item['image_file'] = "/directory/".$folder."/".$feature['image']
-          const imageSrc = feature.image
-            ? assetUrl(folderPath ? `${folderPath}/${feature.image}` : feature.image)
-            : "";
-
-          const hasTitle = feature.title != null && feature.title !== "";
-          const hasDescription = feature.description != null && feature.description !== "";
-          const hasInfo = hasTitle || hasDescription;
-
-          return (
-            <li>
-              <a
-                href={feature.link}
-                {...(target ? { target } : {})}
-                {...(style ? { style } : {})}
-              >
-                {imageSrc && (
-                  <img
-                    src={imageSrc}
-                    width={feature.imageWidth ?? feature.width ?? undefined}
-                    height={feature.imageHeight ?? feature.height ?? undefined}
-                    alt={feature.title ?? ""}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                )}
-                {hasInfo && (
-                  <div class="info">
-                    {hasTitle && <h2>{feature.title}</h2>}
-                    {hasDescription && <p>{feature.description}</p>}
-                  </div>
-                )}
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  )
-}
+{entry.features.length > 0 && (
+  <div id="features">
+    <ul>
+      {entry.features.map((feature) => (
+        <li>
+          <a href={feature.link} target={feature.target} style={cardStyle(feature)}>
+            {feature.image && (
+              <img
+                src={assetUrl(childPath(entry.path, feature.image))}
+                width={feature.imageWidth ?? feature.width}
+                height={feature.imageHeight ?? feature.height}
+                alt={feature.title ?? ""}
+                loading="lazy"
+                decoding="async"
+              />
+            )}
+            {hasText(feature) && (
+              <div class="info">
+                {feature.title && <h2>{feature.title}</h2>}
+                {feature.description && <p>{feature.description}</p>}
+              </div>
+            )}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+)}

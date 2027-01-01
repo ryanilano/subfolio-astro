@@ -30,6 +30,15 @@ export function formatDate(date: Date): string {
   return `${day} – ${date.toTimeString().slice(0, 5)}`;
 }
 
+/** Size alone, for totals; 0 when the file can't be read. */
+export function bytesOf(abs: string): number {
+  try {
+    return statSync(abs).size;
+  } catch {
+    return 0;
+  }
+}
+
 /** One stat per file; a file that can't be read shows dashes, it never stops the build. */
 export function facts(abs: string): FileFacts {
   try {
